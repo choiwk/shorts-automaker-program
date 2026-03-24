@@ -1028,8 +1028,16 @@ app.add_middleware(
 # v2 API 라우터 등록
 from app.routers.tts import router as tts_router
 from app.routers.project import router as project_router
+from app.routers.script import router as script_router
+from app.routers.audio import router as audio_router
+from app.routers.subtitle import router as subtitle_router
+from app.routers.export import router as export_router
 app.include_router(tts_router)
 app.include_router(project_router)
+app.include_router(script_router)
+app.include_router(audio_router)
+app.include_router(subtitle_router)
+app.include_router(export_router)
 
 # Static 파일 서빙 (JS/CSS 모듈)
 from fastapi.staticfiles import StaticFiles
