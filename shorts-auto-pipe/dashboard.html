@@ -1053,8 +1053,36 @@ function renderResult(d) {
     return;
   }
 
-  // STEP 2: 콘텐츠 분석
-  setStep(2,'done','\uc644\ub8cc'); openStep(2);
+  // STEP 2: 콘텐츠 분석 — 버튼을 눌러야 표시
+  setStep(2,'','준비됨');
+  document.getElementById('analysisResult').innerHTML = `
+    <div style="text-align:center;padding:24px">
+      <div style="font-size:15px;font-weight:600;color:var(--text);margin-bottom:8px">콘텐츠를 분석하시겠습니까?</div>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:16px;line-height:1.6">
+        영상 정보 · 통계 · 인기 댓글 요약 · 음성 분석 결과를 확인합니다.
+      </div>
+      <button class="btn-pill grad" onclick="showAnalysis()" style="font-size:14px;padding:10px 24px">
+        🔍 콘텐츠 분석하기
+      </button>
+    </div>`;
+
+  // STEP 3,4,5 잠금
+  setStep(3,'','대기'); setStep(4,'','대기'); setStep(5,'','대기');
+  document.getElementById('scriptSection').innerHTML =
+    '<div class="empty"><div class="empty-icon">📝</div>콘텐츠 분석 후 대본을 생성할 수 있습니다</div>';
+  document.getElementById('ttsSection').innerHTML =
+    '<div class="empty"><div class="empty-icon">🎙️</div>대본 작성 후 TTS를 생성할 수 있습니다</div>';
+  document.getElementById('renderSection').innerHTML =
+    '<div class="empty"><div class="empty-icon">🎬</div>TTS 완료 후 렌더링을 시작할 수 있습니다</div>';
+}
+
+// ── STEP 2: 콘텐츠 분석 표시 ─────────────────────────────
+function showAnalysis() {
+  if (!currentData) return;
+  const d = currentData;
+  const vi = d.video_info, an = d.analysis, cmt = d.comments||[];
+
+  setStep(2,'done','완료'); openStep(2);
   const topCmt = cmt.slice(0,5);
   const transHTML = d.transcription && d.transcription.status === 'ok' ? `
     <div style="margin-top:18px;padding:16px;background:var(--card);border:0.5px solid var(--border);border-radius:14px">
@@ -1114,27 +1142,51 @@ function renderResult(d) {
     ${transHTML}
     ${textRegHTML}`;
 
-  // STEP 3: 대본
-  setStep(3,'done','\uc900\ube44\ub428'); openStep(3);
+  // STEP 3: 대본 — 대본 생성만 (TTS는 별도 단계)
+  setStep(3,'','준비됨'); openStep(3);
   document.getElementById('scriptSection').innerHTML = `
-    <div class="a-label" style="margin-bottom:8px">GPT \ud504\ub86c\ud504\ud2b8</div>
+    <div class="a-label" style="margin-bottom:8px">GPT 프롬프트</div>
     <div class="prompt-preview" id="gptPrompt">${esc(an.gpt_prompt)}</div>
     <div class="action-row">
-      <button class="btn-pill outline" onclick="openGPT()">\u2197 GPT\uc5d0\uc11c \ub300\ubcf8 \uc791\uc131</button>
-      <button class="btn-pill outline" onclick="pasteScript()">\u2318 \ub300\ubcf8 \ubd99\uc5ec\ub123\uae30</button>
-      <button class="btn-pill outline" onclick="genScriptAPI()" id="btnApi">\u26a1 API \uc790\ub3d9 \uc0dd\uc131</button>
+      <button class="btn-pill outline" onclick="openGPT()">↗ GPT에서 대본 작성</button>
+      <button class="btn-pill outline" onclick="pasteScript()">⌘ 대본 붙여넣기</button>
+      <button class="btn-pill outline" onclick="genScriptAPI()" id="btnApi">⚡ API 자동 생성</button>
     </div>
     <div class="script-box">
       <textarea class="script-ta" id="scriptTA"
-        placeholder="GPT\uc5d0\uc11c \uc791\uc131\ud55c \ub300\ubcf8\uc744 \ubd99\uc5ec\ub123\uac70\ub098 API\ub85c \uc790\ub3d9 \uc0dd\uc131\ud558\uc138\uc694..."
+        placeholder="GPT에서 작성한 대본을 붙여넣거나 API로 자동 생성하세요..."
         oninput="onScriptChange()"></textarea>
       <div class="script-foot">
-        <span class="char-c" id="charC">0\uc790</span>
-        <button class="btn-pill grad" id="btnTTS" onclick="genTTS()" disabled>\ud83c\udf99\ufe0f TTS \uc0dd\uc131</button>
+        <span class="char-c" id="charC">0자</span>
       </div>
+    </div>
+    <div style="margin-top:14px;text-align:center">
+      <button class="btn-pill grad" id="btnToTTS" onclick="goToTTSStep()" disabled
+        style="font-size:14px;padding:12px 28px;width:100%">
+        🎙️ 대본을 TTS 나레이션으로 적용하기
+      </button>
+      <div style="font-size:11px;color:var(--muted);margin-top:6px">대본 작성 후 버튼이 활성화됩니다</div>
     </div>`;
 
-  // STEP 4 초기화 — TTS 엔진 선택 패널
+  // STEP 4,5 잠금
+  setStep(4,'','대기'); setStep(5,'','대기');
+  document.getElementById('ttsSection').innerHTML =
+    '<div class="empty"><div class="empty-icon">🎙️</div>대본 작성 후 "TTS 나레이션으로 적용하기" 버튼을 눌러주세요</div>';
+  document.getElementById('renderSection').innerHTML =
+    '<div class="empty"><div class="empty-icon">🎬</div>TTS 완료 후 렌더링을 시작할 수 있습니다</div>';
+}
+
+// ── STEP 3→4: 대본에서 TTS 단계로 이동 ───────────────────
+function goToTTSStep() {
+  const script = document.getElementById('scriptTA')?.value?.trim();
+  if (!script) { alert('대본을 먼저 작성해주세요'); return; }
+
+  setStep(3,'done','완료');
+  setStep(4,'active','음성 선택'); openStep(4);
+
+  // TTS 엔진 선택 패널 초기화
+  const d = currentData;
+  const an = d?.analysis || {};
   document.getElementById('ttsSection').innerHTML = `
     <div class="tts-engine-panel">
       <div class="a-label" style="margin-bottom:10px">TTS 엔진 선택</div>
@@ -1167,16 +1219,24 @@ function renderResult(d) {
       <div class="tts-script-preview" id="ttsScriptPreview" style="max-height:120px;overflow-y:auto;font-size:13px;color:var(--muted);line-height:1.6;padding:8px;background:var(--bg);border-radius:8px"></div>
     </div>
 
-    <div class="tts-player" id="ttsPlayer">
+    <div style="margin-top:16px;text-align:center">
+      <button class="btn-pill grad" id="btnTTS" onclick="genTTS()"
+        style="font-size:14px;padding:12px 28px;width:100%">
+        🎙️ 선택한 음성으로 TTS 생성하기
+      </button>
+      <div style="font-size:11px;color:var(--muted);margin-top:6px">음성을 선택한 후 버튼을 누르면 나레이션이 생성됩니다</div>
+    </div>
+
+    <div class="tts-player" id="ttsPlayer" style="margin-top:16px">
       <div class="tp-label">🎧 나레이션 미리듣기</div>
       <audio controls preload="none" id="ttsAudio" style="width:100%;height:36px"></audio>
     </div>
     <div class="empty" id="ttsHint" style="display:none"><div class="empty-icon">🎙️</div>엔진과 음성을 선택한 후 TTS를 생성하세요</div>`;
   initTTSPanel();
 
-  // STEP 5 초기화
+  // STEP 5 잠금
   document.getElementById('renderSection').innerHTML =
-    '<div class="empty"><div class="empty-icon">\ud83c\udfac</div>TTS \uc644\ub8cc \ud6c4 \ub80c\ub354\ub9c1 \ubc84\ud2bc\uc774 \ud65c\uc131\ud654\ub429\ub2c8\ub2e4</div>';
+    '<div class="empty"><div class="empty-icon">🎬</div>TTS 완료 후 렌더링 버튼이 활성화됩니다</div>';
 }
 
 // ── GPT 연동 ──────────────────────────────────────────────────
@@ -1221,17 +1281,22 @@ async function genScriptAPI() {
 function onScriptChange() {
   const ta=document.getElementById('scriptTA');
   const cc=document.getElementById('charC');
-  const btn=document.getElementById('btnTTS');
-  if (cc)  cc.textContent = `${ta.value.length}\uc790`;
-  if (btn) btn.disabled   = !ta.value.trim();
+  if (cc) cc.textContent = `${ta.value.length}자`;
+  // "TTS 나레이션으로 적용하기" 버튼 활성화
+  const btnToTTS = document.getElementById('btnToTTS');
+  if (btnToTTS) btnToTTS.disabled = !ta.value.trim();
+  // TTS 생성 버튼도 (STEP 4에 있을 때)
+  const btnTTS = document.getElementById('btnTTS');
+  if (btnTTS) btnTTS.disabled = !ta.value.trim();
 }
 
 // ── TTS ───────────────────────────────────────────────────────
 async function genTTS() {
   const script = document.getElementById('scriptTA')?.value?.trim();
-  if (!script||!currentVideoId) return;
+  if (!script||!currentVideoId) { alert('대본을 먼저 작성해주세요'); return; }
+  if (!selectedVoice) { alert('음성을 선택해주세요 (남자 또는 여자)'); return; }
   const btn=document.getElementById('btnTTS');
-  btn.disabled=true; btn.textContent='변환 중...';
+  btn.disabled=true; btn.textContent='🔄 나레이션 생성 중...';
   setStep(4,'active','변환 중');
   try {
     // 선택된 엔진/음성이 있으면 v2 API, 없으면 레거시
@@ -1276,8 +1341,8 @@ async function genTTS() {
           <button class="btn-pill grad" style="margin-top:14px" id="btnRender" onclick="startRender()">\ud83c\udfac \ub80c\ub354\ub9c1 \uc2dc\uc791</button>
         </div>`;
     }
-  } catch(e) { alert('TTS \uc2e4\ud328: '+e.message); setStep(4,'error','\uc624\ub958'); }
-  finally { btn.disabled=false; btn.textContent='\ud83c\udf99\ufe0f TTS \uc0dd\uc131'; }
+  } catch(e) { alert('TTS 실패: '+e.message); setStep(4,'error','오류'); }
+  finally { btn.disabled=false; btn.textContent='🎙️ 선택한 음성으로 TTS 생성하기'; }
 }
 
 let currentRenderId = null;
@@ -1382,65 +1447,9 @@ function renderComplete() {
 
 function bypassCopyright() {
   if (!currentData) return;
-  const d = currentData;
-  const vi = d.video_info, an = d.analysis, cmt = d.comments||[];
-
-  setStep(1,'done', d.copyright.verdict + ' (\uc9c4\ud589)'); openStep(1);
-
-  // STEP 2: 콘텐츠 분석
-  setStep(2,'done','\uc644\ub8cc'); openStep(2);
-  const topCmt = cmt.slice(0,5);
-  document.getElementById('analysisResult').innerHTML = `
-    <div class="a-grid">
-      <div class="a-cell"><div class="a-label">\ucc44\ub110</div><div class="a-value">${esc(vi.channel_title)}</div></div>
-      <div class="a-cell"><div class="a-label">\uac8c\uc2dc\uc77c</div><div class="a-value">${vi.published_at?.slice(0,10)||'-'}</div></div>
-      <div class="a-cell"><div class="a-label">\ub77c\uc774\uc120\uc2a4</div><div class="a-value">${vi.license==='creativeCommon'?'CC':'YouTube \ud45c\uc900'}</div></div>
-      <div class="a-cell"><div class="a-label">\ud0dc\uadf8</div><div class="a-value" style="font-size:12px">${(an.tags||[]).slice(0,4).join(', ')||'-'}</div></div>
-    </div>
-    ${vi.description?`<div class="desc-box">${esc(vi.description.slice(0,400))}</div>`:''}
-    ${topCmt.length?`
-    <div class="comments-title">\uc778\uae30 \ub313\uae00</div>
-    <div class="comment-list">
-      ${topCmt.map(c=>`
-        <div class="comment-item">
-          <span class="c-heart">${c.likes>0?'\u2665 '+c.likes:''}</span>
-          <span class="c-text">${esc(c.text.slice(0,150))}</span>
-        </div>`).join('')}
-    </div>`:''}`;
-
-  // STEP 3: 대본
-  setStep(3,'done','\uc900\ube44\ub428'); openStep(3);
-  document.getElementById('scriptSection').innerHTML = `
-    <div class="a-label" style="margin-bottom:8px">GPT \ud504\ub86c\ud504\ud2b8</div>
-    <div class="prompt-preview" id="gptPrompt">${esc(an.gpt_prompt)}</div>
-    <div class="action-row">
-      <button class="btn-pill outline" onclick="openGPT()">\u2197 GPT\uc5d0\uc11c \ub300\ubcf8 \uc791\uc131</button>
-      <button class="btn-pill outline" onclick="pasteScript()">\u2318 \ub300\ubcf8 \ubd99\uc5ec\ub123\uae30</button>
-      <button class="btn-pill outline" onclick="genScriptAPI()" id="btnApi">\u26a1 API \uc790\ub3d9 \uc0dd\uc131</button>
-    </div>
-    <div class="script-box">
-      <textarea class="script-ta" id="scriptTA"
-        placeholder="GPT\uc5d0\uc11c \uc791\uc131\ud55c \ub300\ubcf8\uc744 \ubd99\uc5ec\ub123\uac70\ub098 API\ub85c \uc790\ub3d9 \uc0dd\uc131\ud558\uc138\uc694..."
-        oninput="onScriptChange()"></textarea>
-      <div class="script-foot">
-        <span class="char-c" id="charC">0\uc790</span>
-        <button class="btn-pill grad" id="btnTTS" onclick="genTTS()" disabled>\ud83c\udf99\ufe0f TTS \uc0dd\uc131</button>
-      </div>
-    </div>`;
-
-  // STEP 4 초기화
-  setStep(4,'','\ub300\uae30');
-  document.getElementById('ttsSection').innerHTML = `
-    <div class="tts-player" id="ttsPlayer">
-      <div class="tp-label">\ud83c\udfa7 \ub098\ub808\uc774\uc158 \ubbf8\ub9ac\ub4e3\uae30</div>
-      <audio controls preload="none" id="ttsAudio" style="width:100%;height:36px"></audio>
-    </div>
-    <div class="empty" id="ttsHint"><div class="empty-icon">\ud83c\udf99\ufe0f</div>\ub300\ubcf8 \uc791\uc131 \ud6c4 TTS\ub97c \uc0dd\uc131\ud558\uc138\uc694</div>`;
-
-  // STEP 5 초기화
-  setStep(5,'','\ub300\uae30');
-  document.getElementById('renderSection').innerHTML =
-    '<div class="empty"><div class="empty-icon">\ud83c\udfac</div>TTS \uc644\ub8cc \ud6c4 \ub80c\ub354\ub9c1 \ubc84\ud2bc\uc774 \ud65c\uc131\ud654\ub429\ub2c8\ub2e4</div>';
+  setStep(1,'done', currentData.copyright.verdict + ' (진행)'); openStep(1);
+  // 바이패스 시에도 동일한 단계별 흐름 적용
+  showAnalysis();
 }
 
 function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
