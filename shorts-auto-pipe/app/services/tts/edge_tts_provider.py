@@ -19,33 +19,35 @@ class EdgeTTSProvider(TTSProvider):
     supports_emotion = False
     requires_api_key = False
 
-    async def list_voices(self, language: str = "ko") -> List[VoiceInfo]:
-        try:
-            import edge_tts
-            voices = await edge_tts.list_voices()
-        except ImportError:
-            return self._fallback_voices(language)
+    # 한국어: 남자/여자 대표 음성만 노출 (중복 제거)
+    CURATED = {
+        "ko": [
+            {"voice_id": "ko-KR-InJoonNeural",  "name": "남자 음성 (InJoon)", "gender": "male"},
+            {"voice_id": "ko-KR-SunHiNeural",   "name": "여자 음성 (SunHi)",  "gender": "female"},
+        ],
+        "en": [
+            {"voice_id": "en-US-GuyNeural",    "name": "Male (Guy)",    "gender": "male"},
+            {"voice_id": "en-US-JennyNeural",  "name": "Female (Jenny)", "gender": "female"},
+        ],
+        "ja": [
+            {"voice_id": "ja-JP-KeitaNeural",  "name": "男性 (Keita)",  "gender": "male"},
+            {"voice_id": "ja-JP-NanamiNeural", "name": "女性 (Nanami)", "gender": "female"},
+        ],
+    }
 
-        result = []
-        lang_prefix = language.lower()
-        for v in voices:
-            locale = v.get("Locale", "").lower()
-            if not locale.startswith(lang_prefix):
-                continue
-            gender = "female" if "Female" in v.get("Gender", "") else "male"
-            tags = []
-            if "Neural" in v.get("ShortName", ""):
-                tags.append("neural")
-            tags.append(gender)
-            result.append(VoiceInfo(
-                voice_id=v["ShortName"],
-                name=v.get("FriendlyName", v["ShortName"]),
-                gender=gender,
-                language=locale[:2],
-                tags=tags,
+    async def list_voices(self, language: str = "ko") -> List[VoiceInfo]:
+        curated = self.CURATED.get(language, self.CURATED.get("en", []))
+        return [
+            VoiceInfo(
+                voice_id=v["voice_id"],
+                name=v["name"],
+                gender=v["gender"],
+                language=language,
+                tags=["neural", v["gender"]],
                 engine=self.engine_name,
-            ))
-        return result
+            )
+            for v in curated
+        ]
 
     async def generate(self, text: str, voice_id: str,
                        output_path: str, **options) -> str:

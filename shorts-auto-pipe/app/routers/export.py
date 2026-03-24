@@ -191,3 +191,101 @@ def _fmt_srt(seconds: float) -> str:
     s = int(seconds % 60)
     ms = int((seconds % 1) * 1000)
     return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
+
+
+# ═══════════════════════════════════════════════════════════
+# CapCut 자동 연동 — 로컬 CapCut 앱에 프로젝트 직접 생성
+# ═══════════════════════════════════════════════════════════
+@router.post("/capcut-send")
+async def send_to_capcut(pid: str):
+    """CapCut 앱에 프로젝트를 직접 생성하고 CapCut 실행"""
+    from ..services.capcut_export import (
+        create_capcut_project, open_capcut, is_capcut_installed, get_capcut_drafts_dir
+    )
+
+    if not is_capcut_installed():
+        raise HTTPException(400, "CapCut이 설치되어 있지 않습니다.")
+
+    drafts_dir = get_capcut_drafts_dir()
+    if not drafts_dir.exists():
+        raise HTTPException(400, f"CapCut 프로젝트 폴더를 찾을 수 없습니다: {drafts_dir}")
+
+    p = _load(pid)
+    vid = p.source.video_id
+
+    # 에셋 경로
+    video_path = None
+    audio_path = None
+    rendered_path = str(RENDERED_DIR / f"{vid}_shorts.mp4")
+    source_video = str(VIDEO_OUTPUT_DIR / f"{vid}.mp4")
+    mp3_path = str(MP3_OUTPUT_DIR / f"{vid}.mp3")
+
+    if os.path.exists(rendered_path):
+        video_path = rendered_path
+    elif os.path.exists(source_video):
+        video_path = source_video
+
+    if os.path.exists(mp3_path):
+        audio_path = mp3_path
+
+    # SRT 생성
+    srt_content = None
+    sentences = []
+    for ch in p.script.chapters:
+        sentences.extend(ch.sentences)
+    if sentences:
+        srt_lines = []
+        for i, s in enumerate(sentences, 1):
+            start = _fmt_srt(s.start_time)
+            end = _fmt_srt(s.end_time if s.end_time > 0 else s.start_time + 3.0)
+            text = s.text.replace('[나레이션] ', '').replace('[자막] ', '')
+            srt_lines.append(f"{i}\n{start} --> {end}\n{text}\n")
+        srt_content = "\n".join(srt_lines)
+
+    # CapCut 프로젝트 생성
+    project_name = p.name or f"Shorts_{vid}"
+    result = create_capcut_project(
+        project_name=project_name,
+        video_path=video_path,
+        audio_path=audio_path,
+        srt_content=srt_content,
+        width=p.render_settings.width,
+        height=p.render_settings.height,
+    )
+
+    if result["status"] != "ok":
+        raise HTTPException(500, result.get("error", "CapCut 프로젝트 생성 실패"))
+
+    # CapCut 앱 실행
+    open_capcut()
+
+    return {
+        "status": "ok",
+        "message": "CapCut에 프로젝트가 생성되었습니다. CapCut을 실행합니다.",
+        "draft_path": result["draft_path"],
+        "draft_name": result["draft_name"],
+        "resources": result["resources"],
+    }
+
+
+@router.get("/capcut-status")
+async def capcut_status():
+    """CapCut 설치/연결 상태 확인"""
+    from ..services.capcut_export import is_capcut_installed, get_capcut_drafts_dir
+
+    drafts_dir = get_capcut_drafts_dir()
+    installed = is_capcut_installed()
+    folder_exists = drafts_dir.exists()
+
+    # 기존 프로젝트 수
+    project_count = 0
+    if folder_exists:
+        project_count = len([d for d in drafts_dir.iterdir()
+                            if d.is_dir() and (d / "draft_info.json").exists()])
+
+    return {
+        "installed": installed,
+        "drafts_dir": str(drafts_dir),
+        "folder_exists": folder_exists,
+        "project_count": project_count,
+    }

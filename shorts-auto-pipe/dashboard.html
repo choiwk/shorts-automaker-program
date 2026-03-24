@@ -1361,15 +1361,21 @@ function renderComplete() {
       <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">
         <a href="${API}/render/download/${currentVideoId}" download
            class="btn-pill grad" style="text-decoration:none;display:inline-flex">
-          \u2b07 \uc644\uc131 \uc601\uc0c1 \ub2e4\uc6b4\ub85c\ub4dc
+          ⬇ 완성 영상 다운로드
         </a>
         <a href="${API}/render/capcut-package/${currentVideoId}" download
            class="btn-pill outline" style="text-decoration:none;display:inline-flex;gap:6px">
-          \ud83c\udfac CapCut \uc18c\uc7ac \ud328\ud0a4\uc9c0
+          🎬 CapCut 소재 패키지
         </a>
       </div>
-      <div style="margin-top:12px;font-size:11px;color:var(--muted)">
-        CapCut \ud328\ud0a4\uc9c0: \uc601\uc0c1 + TTS \uc624\ub514\uc624 + SRT \uc790\ub9c9 + \uba54\ud0c0\ub370\uc774\ud130
+      <div style="margin-top:16px;padding-top:16px;border-top:1px solid var(--border)">
+        <button class="btn-pill" onclick="sendToCapCut()"
+          style="width:100%;padding:14px;background:linear-gradient(135deg,#9b59b6,#8e44ad);color:#fff;font-size:14px;font-weight:700;border:none;border-radius:12px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px">
+          <span style="font-size:18px">📦</span> CapCut으로 바로 보내기
+        </button>
+        <div style="margin-top:8px;font-size:11px;color:var(--muted);text-align:center">
+          영상 + TTS 오디오 + SRT 자막을 CapCut 프로젝트에 자동 생성하고 CapCut을 실행합니다
+        </div>
       </div>
     </div>`;
 }
@@ -1644,6 +1650,39 @@ async function toggleFav(voiceId, voiceName) {
     ttsFavorites = d.favorites || [];
     filterVoices();
   } catch {}
+}
+
+async function sendToCapCut() {
+  if (!currentJobId) { alert('먼저 영상을 분석하고 렌더링하세요.'); return; }
+
+  // 프로젝트 생성 (레거시 → 프로젝트 변환)
+  let projectId = null;
+  try {
+    const proj = await fetch(`${API}/api/v1/projects/import-legacy`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ job_id: currentJobId })
+    }).then(r=>r.json());
+    projectId = proj.project?.id;
+  } catch(e) {
+    console.error('프로젝트 생성 실패:', e);
+  }
+
+  if (!projectId) { alert('프로젝트 생성 실패'); return; }
+
+  // CapCut으로 보내기
+  try {
+    const d = await fetch(`${API}/api/v1/projects/${projectId}/export/capcut-send`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+    }).then(r=>r.json());
+
+    if (d.status === 'ok') {
+      alert(`✅ CapCut에 프로젝트가 생성되었습니다!\n\n📁 ${d.draft_name}\n\nCapCut이 자동으로 실행됩니다.\nCapCut에서 프로젝트를 열어주세요.`);
+    } else {
+      alert('CapCut 전송 실패: ' + (d.detail || d.error || ''));
+    }
+  } catch(e) {
+    alert('CapCut 전송 오류: ' + e.message);
+  }
 }
 
 async function promptApiKey(engine) {
