@@ -1016,12 +1016,22 @@ def remove_text_from_video(video_path: str, regions: list,
 app = FastAPI(
     title="YouTube Shorts Studio API",
     description="URL 분석 → 저작권 → 콘텐츠 분석 → 대본 → TTS → 렌더링",
-    version="7.1.0",
+    version="9.0.0",
 )
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"], allow_methods=["*"], allow_headers=["*"],
 )
+
+# v2 API 라우터 등록
+from app.routers.tts import router as tts_router
+app.include_router(tts_router)
+
+# Static 파일 서빙 (JS/CSS 모듈)
+from fastapi.staticfiles import StaticFiles
+_static_dir = Path(__file__).parent / "static"
+if _static_dir.exists():
+    app.mount("/static", StaticFiles(directory=str(_static_dir)), name="static")
 
 RESULTS_DIR = Path("output/results")
 RESULTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -1831,7 +1841,7 @@ async def get_golden_channels():
 async def health():
     return {
         "status":             "ok",
-        "version":            "8.0.0",
+        "version":            "9.0.0",
         "api_key_configured": bool(YOUTUBE_API_KEY),
         "yt_dlp_installed":   _check_ytdlp(),
         "ffmpeg_installed":   _check_ffmpeg(),
