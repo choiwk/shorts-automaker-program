@@ -1,0 +1,1345 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Shorts Studio</title>
+<style>
+:root {
+  --bg:       #fbfbfd;
+  --surface:  #ffffff;
+  --card:     #f5f5f7;
+  --border:   rgba(0,0,0,0.06);
+  --border-2: rgba(0,0,0,0.1);
+  --text:     #1d1d1f;
+  --text-2:   #424245;
+  --muted:    #86868b;
+  --muted-2:  #aeaeb2;
+  --accent:   #0071e3;
+  --accent-hover: #0077ed;
+  --green:    #34c759;
+  --orange:   #ff9f0a;
+  --red:      #ff3b30;
+  --indigo:   #5856d6;
+  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Helvetica Neue', sans-serif;
+  --r: 12px; --r2: 16px; --r3: 20px;
+  --header-bg: rgba(251,251,253,0.72);
+  --header-border: rgba(0,0,0,0.1);
+  --scrollbar-thumb: rgba(0,0,0,.12);
+}
+
+/* ── 다크 모드 ── */
+[data-theme="dark"] {
+  --bg:       #0a0a0a;
+  --surface:  #141414;
+  --card:     #1c1c1c;
+  --border:   rgba(255,255,255,0.06);
+  --border-2: rgba(255,255,255,0.1);
+  --text:     #f5f5f7;
+  --text-2:   #a1a1a6;
+  --muted:    #86868b;
+  --muted-2:  rgba(255,255,255,0.25);
+  --accent:   #2997ff;
+  --accent-hover: #4db3ff;
+  --green:    #30d158;
+  --orange:   #ff9f0a;
+  --red:      #ff453a;
+  --indigo:   #7d7aff;
+  --header-bg: rgba(10,10,10,0.72);
+  --header-border: rgba(255,255,255,0.08);
+  --scrollbar-thumb: rgba(255,255,255,.12);
+}
+
+* { margin:0; padding:0; box-sizing:border-box; }
+html { scroll-behavior:smooth; }
+body {
+  background: var(--bg); color: var(--text);
+  font-family: var(--font); font-weight: 400;
+  min-height: 100vh; -webkit-font-smoothing: antialiased;
+  font-size: 14px; line-height: 1.47;
+}
+
+/* ── 네비게이션 바 ── */
+header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 24px; height: 48px;
+  background: var(--header-bg);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: 0.5px solid var(--header-border);
+  position: sticky; top: 0; z-index: 200;
+}
+.brand {
+  display: flex; align-items: center; gap: 8px;
+}
+.brand-icon {
+  width: 28px; height: 28px; border-radius: 7px;
+  background: #1d1d1f;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 13px; color: #fff;
+}
+.brand-name {
+  font-size: 16px; font-weight: 600; letter-spacing: -0.02em;
+  color: var(--text);
+}
+.brand-name span { color: var(--muted); font-weight: 400; }
+
+.srv {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 12px; color: var(--muted); font-weight: 400;
+}
+.sdot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--green);
+  transition: all .3s;
+}
+.sdot.off { background: var(--red); }
+
+/* ── 레이아웃 ── */
+.layout {
+  display: grid;
+  grid-template-columns: 280px 1fr;
+  min-height: calc(100vh - 48px);
+}
+
+/* ── 사이드바 ── */
+aside {
+  background: var(--surface);
+  border-right: 0.5px solid var(--header-border);
+  padding: 20px 16px;
+  position: sticky; top: 48px;
+  height: calc(100vh - 48px);
+  overflow-y: auto;
+  display: flex; flex-direction: column; gap: 24px;
+}
+
+.s-label {
+  font-size: 13px; font-weight: 600;
+  color: var(--text); letter-spacing: -0.01em;
+  margin-bottom: 8px;
+}
+
+/* URL 인풋 */
+.url-field {
+  background: var(--card);
+  border: 0.5px solid var(--border-2);
+  border-radius: var(--r);
+  padding: 10px 12px;
+  display: flex; align-items: center; gap: 8px;
+  transition: border-color .2s, box-shadow .2s;
+}
+.url-field:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(0,113,227,0.15);
+}
+.url-field input {
+  flex: 1; background: transparent; border: none; outline: none;
+  color: var(--text); font-family: var(--font); font-size: 13px;
+}
+.url-field input::placeholder { color: var(--muted-2); }
+.url-icon { font-size: 14px; flex-shrink: 0; color: var(--muted); }
+
+/* 설정 */
+.setting-card {
+  background: var(--card);
+  border: 0.5px solid var(--border);
+  border-radius: var(--r);
+  overflow: hidden;
+}
+.setting-row {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 12px;
+  border-bottom: 0.5px solid var(--border);
+  font-size: 13px; color: var(--text-2);
+}
+.setting-row:last-child { border-bottom: none; }
+.setting-key { color: var(--text-2); }
+.setting-val { display: flex; align-items: center; gap: 6px; }
+.setting-val input,
+.setting-val select {
+  background: transparent; border: none; outline: none;
+  color: var(--text); font-family: var(--font); font-size: 13px;
+  text-align: right;
+}
+.setting-val input[type="number"] { width: 36px; }
+.setting-val select option { background: var(--surface); }
+
+/* 토글 스위치 */
+.toggle { position: relative; width: 34px; height: 20px; }
+.toggle input { opacity: 0; width: 0; height: 0; position: absolute; }
+.toggle-track {
+  position: absolute; inset: 0; border-radius: 20px;
+  background: #e5e5ea; cursor: pointer; transition: all .25s;
+}
+.toggle input:checked + .toggle-track { background: var(--green); }
+.toggle-thumb {
+  position: absolute; top: 2px; left: 2px;
+  width: 16px; height: 16px; border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.15);
+  transition: transform .25s;
+  pointer-events: none;
+}
+.toggle input:checked ~ .toggle-thumb { transform: translateX(14px); }
+
+/* API 키 필드 */
+.key-field {
+  background: var(--card);
+  border: 0.5px solid var(--border-2);
+  border-radius: var(--r);
+  padding: 10px 12px;
+  display: flex; align-items: center; gap: 8px;
+  transition: border-color .2s;
+}
+.key-field:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(0,113,227,0.15);
+}
+.key-label {
+  font-size: 11px; font-weight: 600; letter-spacing: .02em;
+  color: var(--muted); white-space: nowrap;
+  background: var(--surface);
+  padding: 2px 8px; border-radius: 4px;
+}
+.key-field input {
+  flex: 1; background: transparent; border: none; outline: none;
+  color: var(--text); font-family: var(--font); font-size: 13px;
+}
+.key-field input::placeholder { color: var(--muted-2); }
+
+/* 실행 버튼 */
+.btn-exec {
+  width: 100%; padding: 12px;
+  background: var(--accent);
+  border: none; border-radius: 980px;
+  color: #fff; font-family: var(--font);
+  font-size: 14px; font-weight: 400;
+  cursor: pointer; transition: all .2s;
+  letter-spacing: -0.01em;
+  margin-top: auto;
+}
+.btn-exec:hover { background: var(--accent-hover); }
+.btn-exec:active { transform: scale(0.98); }
+.btn-exec:disabled { opacity: .35; cursor: not-allowed; transform: none; }
+
+/* ── 메인 콘텐츠 ── */
+main { padding: 24px 32px; max-width: 860px; }
+
+/* 영상 카드 */
+.video-card {
+  background: var(--surface);
+  border: 0.5px solid var(--border-2);
+  border-radius: var(--r2);
+  overflow: hidden;
+  margin-bottom: 24px;
+  display: none;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+}
+.video-card.show { display: flex; }
+.v-thumb {
+  width: 160px; height: 90px;
+  object-fit: cover; flex-shrink: 0;
+  background: var(--card);
+  border-radius: 0;
+}
+.v-info { padding: 14px 18px; flex: 1; min-width: 0; }
+.v-title {
+  font-size: 15px; font-weight: 600; line-height: 1.4;
+  margin-bottom: 4px; letter-spacing: -0.02em;
+  color: var(--text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.v-channel {
+  font-size: 12px; color: var(--muted); margin-bottom: 10px;
+}
+.v-stats { display: flex; gap: 20px; }
+.v-stat {
+  font-size: 11px; color: var(--muted);
+  display: flex; flex-direction: column; gap: 1px;
+}
+.v-stat strong { font-size: 14px; font-weight: 600; color: var(--text); }
+
+/* 스텝 */
+.steps { display: flex; flex-direction: column; gap: 12px; }
+
+.step {
+  background: var(--surface);
+  border: 0.5px solid var(--border-2);
+  border-radius: var(--r2);
+  overflow: hidden;
+  transition: all .3s;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+}
+.step.active { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(0,113,227,0.08); }
+.step.done   { border-color: rgba(52,199,89,0.3); }
+.step.error  { border-color: rgba(255,59,48,0.3); }
+
+.step-hd {
+  display: flex; align-items: center; gap: 12px;
+  padding: 14px 18px; cursor: pointer;
+  transition: background .15s;
+}
+.step-hd:hover { background: rgba(0,0,0,0.015); }
+.step-num {
+  width: 28px; height: 28px; border-radius: 50%;
+  background: var(--card);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 13px; font-weight: 600; color: var(--muted);
+  flex-shrink: 0; transition: all .3s;
+}
+.step.active .step-num {
+  background: var(--accent);
+  color: #fff;
+}
+.step.done .step-num {
+  background: var(--green);
+  color: #fff;
+}
+.step.error .step-num {
+  background: var(--red);
+  color: #fff;
+}
+
+.step-info { flex: 1; }
+.step-title { font-size: 14px; font-weight: 600; margin-bottom: 1px; letter-spacing: -0.01em; color: var(--text); }
+.step-sub   { font-size: 12px; color: var(--muted); }
+
+.step-badge {
+  font-size: 12px; font-weight: 500; padding: 3px 10px;
+  border-radius: 980px;
+  background: var(--card); color: var(--muted);
+  transition: all .3s; white-space: nowrap;
+}
+.step.active .step-badge { background: rgba(0,113,227,0.08); color: var(--accent); }
+.step.done   .step-badge { background: rgba(52,199,89,0.08); color: var(--green); }
+.step.error  .step-badge { background: rgba(255,59,48,0.06); color: var(--red); }
+
+@keyframes spin { to { transform: rotate(360deg); } }
+.sring {
+  width: 14px; height: 14px; border-radius: 50%;
+  border: 2px solid rgba(0,113,227,.2);
+  border-top-color: var(--accent);
+  animation: spin .8s linear infinite;
+  display: inline-block;
+}
+
+.step-bd { display: none; padding: 0 18px 18px; }
+.step-bd.open { display: block; }
+
+/* 저작권 결과 */
+.cr-banner {
+  display: flex; align-items: center; gap: 12px;
+  padding: 14px 16px; border-radius: var(--r);
+  margin-bottom: 14px;
+}
+.cr-SAFE    { background: rgba(52,199,89,.06);  color: #248a3d; }
+.cr-CAUTION { background: rgba(255,159,10,.06); color: #9a6700; }
+.cr-RISKY   { background: rgba(255,149,0,.06);  color: #c93400; }
+.cr-REJECT  { background: rgba(255,59,48,.06);  color: #d70015; }
+.cr-icon { font-size: 20px; }
+.cr-info { flex: 1; }
+.cr-verdict { font-size: 14px; font-weight: 600; margin-bottom: 2px; }
+.cr-reason  { font-size: 12px; color: var(--muted); }
+.cr-action  { font-size: 12px; color: var(--muted); margin-top: 6px; }
+.risk-pill {
+  display: inline-block; font-size: 11px; font-weight: 500;
+  padding: 2px 8px; border-radius: 980px;
+  background: rgba(255,59,48,.06); color: var(--red);
+  margin: 2px 3px 2px 0;
+}
+
+/* 분석 그리드 */
+.a-grid {
+  display: grid; grid-template-columns: repeat(2,1fr); gap: 8px; margin-bottom: 16px;
+}
+.a-cell {
+  background: var(--card); border-radius: var(--r); padding: 12px 14px;
+}
+.a-label { font-size: 11px; font-weight: 500; color: var(--muted); margin-bottom: 4px; letter-spacing: 0; text-transform: none; }
+.a-value { font-size: 14px; font-weight: 500; color: var(--text); }
+
+.desc-box {
+  background: var(--card); border-radius: var(--r); padding: 12px 14px;
+  font-size: 13px; line-height: 1.7; color: var(--text-2);
+  max-height: 90px; overflow-y: auto; margin-bottom: 16px;
+}
+
+.comments-title {
+  font-size: 13px; font-weight: 600;
+  color: var(--text); margin-bottom: 10px;
+}
+.comment-list { display: flex; flex-direction: column; gap: 6px; }
+.comment-item {
+  background: var(--card);
+  border-radius: var(--r); padding: 10px 12px;
+  display: flex; gap: 10px; align-items: flex-start;
+}
+.c-heart { font-size: 11px; color: var(--muted); white-space: nowrap; padding-top: 2px; }
+.c-text  { font-size: 13px; line-height: 1.6; color: var(--text-2); flex: 1; }
+
+/* 대본 섹션 */
+.prompt-preview {
+  background: var(--card); border-radius: var(--r); padding: 12px 14px;
+  font-size: 12px; line-height: 1.8; color: var(--muted);
+  max-height: 140px; overflow-y: auto; white-space: pre-wrap;
+  margin-bottom: 14px;
+}
+.action-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+
+.btn-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 8px 16px; border-radius: 980px;
+  font-family: var(--font); font-size: 12px; font-weight: 400;
+  cursor: pointer; transition: all .15s;
+  border: none; white-space: nowrap;
+}
+.btn-pill.outline {
+  background: var(--card); color: var(--text-2);
+  border: 0.5px solid var(--border-2);
+}
+.btn-pill.outline:hover { background: #ebebed; }
+.btn-pill.grad {
+  background: var(--accent); color: #fff;
+}
+.btn-pill.grad:hover { background: var(--accent-hover); }
+.btn-pill:disabled { opacity: .35; cursor: not-allowed; }
+
+.script-box {
+  background: var(--card); border-radius: var(--r); padding: 14px;
+  transition: all .2s;
+  border: 0.5px solid var(--border);
+}
+.script-box:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(0,113,227,0.12);
+  background: var(--surface);
+}
+.script-ta {
+  width: 100%; min-height: 110px; background: transparent;
+  border: none; outline: none; color: var(--text);
+  font-family: var(--font); font-size: 14px; line-height: 1.7;
+  resize: none;
+}
+.script-ta::placeholder { color: var(--muted-2); }
+.script-foot {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-top: 10px; padding-top: 10px;
+  border-top: 0.5px solid var(--border);
+}
+.char-c { font-size: 11px; color: var(--muted-2); }
+
+/* TTS 플레이어 */
+.tts-player {
+  display: none; margin-top: 14px;
+  background: rgba(52,199,89,.04);
+  border: 0.5px solid rgba(52,199,89,.15);
+  border-radius: var(--r); padding: 14px;
+}
+.tts-player.show { display: block; }
+.tp-label {
+  font-size: 12px; font-weight: 600;
+  color: #248a3d; margin-bottom: 10px;
+  display: flex; align-items: center; gap: 6px;
+}
+.tts-player audio { width: 100%; height: 36px; }
+
+/* 렌더링 */
+.render-card {
+  background: var(--card); border-radius: var(--r2); padding: 24px; text-align: center;
+}
+.render-cmd {
+  display: inline-block; background: var(--surface);
+  border: 0.5px solid var(--border-2); border-radius: 8px;
+  padding: 8px 14px; font-family: 'SF Mono', SFMono-Regular, ui-monospace, Menlo, monospace; font-size: 12px;
+  color: var(--text-2); margin: 10px 0; letter-spacing: 0;
+}
+.render-hint { font-size: 13px; color: var(--muted); line-height: 1.6; }
+
+/* 빈 상태 */
+.empty {
+  padding: 24px 0; font-size: 13px; color: var(--muted);
+  text-align: center; line-height: 1.6;
+}
+.empty-icon { font-size: 24px; margin-bottom: 8px; opacity: .5; }
+
+/* 스크롤바 */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 3px; }
+
+/* ── 테마 토글 ── */
+.theme-toggle {
+  display: flex; align-items: center; gap: 8px; margin-right: 16px;
+}
+.theme-switch {
+  position: relative; width: 52px; height: 28px; cursor: pointer;
+  border: none; background: none; padding: 0;
+}
+.theme-switch-track {
+  position: absolute; inset: 0; border-radius: 28px;
+  background: #e5e5ea;
+  transition: background .4s;
+  pointer-events: none;
+}
+[data-theme="dark"] .theme-switch-track {
+  background: #3a3a3c;
+}
+.theme-switch-thumb {
+  position: absolute; top: 3px; left: 3px;
+  width: 22px; height: 22px; border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.2);
+  transition: transform .4s cubic-bezier(0.4,0,0.2,1);
+  display: flex; align-items: center; justify-content: center;
+  pointer-events: none;
+}
+[data-theme="dark"] .theme-switch-thumb {
+  transform: translateX(24px);
+  background: #2c2c2e;
+}
+.theme-switch-icon {
+  font-size: 13px; line-height: 1;
+  transition: opacity .3s;
+}
+.theme-sun { opacity: 1; }
+.theme-moon { opacity: 0; position: absolute; }
+[data-theme="dark"] .theme-sun { opacity: 0; }
+[data-theme="dark"] .theme-moon { opacity: 1; }
+
+/* ── 애니메이션 ── */
+@keyframes fadeIn { from { opacity:0; transform: translateY(8px); } to { opacity:1; transform: translateY(0); } }
+.step { animation: fadeIn .4s ease both; }
+.step:nth-child(1) { animation-delay: .05s; }
+.step:nth-child(2) { animation-delay: .1s; }
+.step:nth-child(3) { animation-delay: .15s; }
+.step:nth-child(4) { animation-delay: .2s; }
+.step:nth-child(5) { animation-delay: .25s; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="brand-icon">&#9654;</div>
+    <div class="brand-name">Shorts <span>Studio</span></div>
+  </div>
+  <div style="display:flex;align-items:center;gap:16px">
+    <div class="theme-toggle">
+      <button class="theme-switch" id="themeSwitch" onclick="toggleTheme()" aria-label="테마 전환">
+        <div class="theme-switch-track"></div>
+        <div class="theme-switch-thumb">
+          <span class="theme-switch-icon theme-sun">&#9728;&#65039;</span>
+          <span class="theme-switch-icon theme-moon">&#127769;</span>
+        </div>
+      </button>
+    </div>
+    <div class="srv">
+      <div class="sdot" id="sdot"></div>
+      <span id="stxt">연결 확인 중</span>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+
+  <!-- 사이드바 -->
+  <aside>
+    <div>
+      <div class="s-label">YouTube URL</div>
+      <div class="url-field">
+        <span class="url-icon">&#128279;</span>
+        <input id="urlInput" type="text" placeholder="youtube.com/watch?v=...">
+      </div>
+    </div>
+
+    <div>
+      <div class="s-label">설정</div>
+      <div class="setting-card">
+        <div class="setting-row">
+          <span class="setting-key">댓글 수집</span>
+          <div class="setting-val">
+            <label class="toggle">
+              <input type="checkbox" id="fetchComments" checked>
+              <div class="toggle-track"></div>
+              <div class="toggle-thumb"></div>
+            </label>
+          </div>
+        </div>
+        <div class="setting-row">
+          <span class="setting-key">최대 댓글</span>
+          <div class="setting-val">
+            <input type="number" id="maxComments" value="20" min="5" max="100">
+            <span style="font-size:12px;color:var(--muted)">개</span>
+          </div>
+        </div>
+        <div class="setting-row">
+          <span class="setting-key">TTS 성별</span>
+          <div class="setting-val">
+            <select id="ttsGender">
+              <option value="female">Female</option>
+              <option value="male">Male</option>
+            </select>
+          </div>
+        </div>
+        <div class="setting-row">
+          <span class="setting-key">TTS 배속</span>
+          <div class="setting-val">
+            <select id="ttsRate">
+              <option value="+0%">1.0x</option>
+              <option value="+15%">1.15x</option>
+              <option value="+25%" selected>1.25x</option>
+              <option value="+35%">1.35x</option>
+              <option value="+50%">1.5x</option>
+            </select>
+          </div>
+        </div>
+        <div class="setting-row">
+          <span class="setting-key">자막 블러</span>
+          <div class="setting-val">
+            <label class="toggle">
+              <input type="checkbox" id="subtitleBlur">
+              <div class="toggle-track"></div>
+              <div class="toggle-thumb"></div>
+            </label>
+          </div>
+        </div>
+        <div class="setting-row">
+          <span class="setting-key">텍스트 제거</span>
+          <div class="setting-val">
+            <label class="toggle">
+              <input type="checkbox" id="removeText">
+              <div class="toggle-track"></div>
+              <div class="toggle-thumb"></div>
+            </label>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="s-label">API Key</div>
+      <div class="key-field">
+        <span class="key-label">GPT</span>
+        <input id="openaiKey" type="password" placeholder="sk-...">
+      </div>
+    </div>
+
+    <button class="btn-exec" id="btnAnalyze" onclick="runAnalyze()">
+      분석 시작
+    </button>
+  </aside>
+
+  <!-- 메인 -->
+  <main>
+
+    <!-- 영상 카드 -->
+    <div class="video-card" id="videoCard">
+      <img class="v-thumb" id="vThumb" src="" alt="">
+      <div class="v-info">
+        <div class="v-title" id="vTitle"></div>
+        <div class="v-channel" id="vChannel"></div>
+        <div class="v-stats" id="vStats"></div>
+      </div>
+    </div>
+
+    <div class="steps">
+
+      <!-- STEP 1: 저작권 -->
+      <div class="step" id="step1">
+        <div class="step-hd" onclick="toggleStep(1)">
+          <div class="step-num" id="sn1">1</div>
+          <div class="step-info">
+            <div class="step-title">저작권 판별</div>
+            <div class="step-sub">Rights Management 탐지 &middot; 사용 가능 여부 확인</div>
+          </div>
+          <div class="step-badge" id="sb1">대기</div>
+        </div>
+        <div class="step-bd" id="sbd1">
+          <div id="copyrightResult">
+            <div class="empty"><div class="empty-icon">&#128274;</div>URL을 입력하고 분석을 시작하세요</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 2: 콘텐츠 분석 -->
+      <div class="step" id="step2">
+        <div class="step-hd" onclick="toggleStep(2)">
+          <div class="step-num" id="sn2">2</div>
+          <div class="step-info">
+            <div class="step-title">콘텐츠 분석</div>
+            <div class="step-sub">영상 정보 &middot; 통계 &middot; 인기 댓글 요약</div>
+          </div>
+          <div class="step-badge" id="sb2">대기</div>
+        </div>
+        <div class="step-bd" id="sbd2">
+          <div id="analysisResult">
+            <div class="empty"><div class="empty-icon">&#128202;</div>분석 결과가 여기 표시됩니다</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 3: 대본 생성 -->
+      <div class="step" id="step3">
+        <div class="step-hd" onclick="toggleStep(3)">
+          <div class="step-num" id="sn3">3</div>
+          <div class="step-info">
+            <div class="step-title">대본 생성</div>
+            <div class="step-sub">GPT 연동 &middot; 나레이션 스크립트 작성</div>
+          </div>
+          <div class="step-badge" id="sb3">대기</div>
+        </div>
+        <div class="step-bd" id="sbd3">
+          <div id="scriptSection">
+            <div class="empty"><div class="empty-icon">&#9997;&#65039;</div>콘텐츠 분석 후 대본을 작성할 수 있습니다</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 4: TTS -->
+      <div class="step" id="step4">
+        <div class="step-hd" onclick="toggleStep(4)">
+          <div class="step-num" id="sn4">4</div>
+          <div class="step-info">
+            <div class="step-title">TTS 나레이션</div>
+            <div class="step-sub">edge-tts &middot; mp3 생성 &middot; 미리듣기</div>
+          </div>
+          <div class="step-badge" id="sb4">대기</div>
+        </div>
+        <div class="step-bd" id="sbd4">
+          <div id="ttsSection">
+            <div class="empty"><div class="empty-icon">&#127908;</div>대본 작성 후 TTS를 생성할 수 있습니다</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 5: 렌더링 -->
+      <div class="step" id="step5">
+        <div class="step-hd" onclick="toggleStep(5)">
+          <div class="step-num" id="sn5">5</div>
+          <div class="step-info">
+            <div class="step-title">FFmpeg 렌더링</div>
+            <div class="step-sub">1080&times;1920 &middot; 쇼츠 mp4 + CapCut 소재</div>
+          </div>
+          <div class="step-badge" id="sb5">대기</div>
+        </div>
+        <div class="step-bd" id="sbd5">
+          <div id="renderSection">
+            <div class="empty"><div class="empty-icon">&#127916;</div>TTS 완료 후 렌더링을 시작할 수 있습니다</div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+</div>
+
+<script>
+// ── 테마 ──────────────────────────────────────────────────────
+function initTheme() {
+  const saved = localStorage.getItem('shorts-studio-theme');
+  const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const theme = saved || (prefersDark ? 'dark' : 'light');
+  document.documentElement.setAttribute('data-theme', theme);
+}
+function toggleTheme() {
+  const current = document.documentElement.getAttribute('data-theme');
+  const next = current === 'dark' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', next);
+  localStorage.setItem('shorts-studio-theme', next);
+}
+initTheme();
+
+const API      = 'http://localhost:8000';
+const GPT_LINK = 'https://chatgpt.com/g/g-68cba247d1e0819194afae409606465b-syoceu-seolgyedo-v4-7';
+let currentJobId   = null;
+let currentData    = null;
+let currentVideoId = null;
+
+async function checkServer() {
+  try {
+    const d = await fetch(`${API}/health`).then(r=>r.json());
+    document.getElementById('sdot').classList.remove('off');
+    document.getElementById('stxt').textContent =
+      `v${d.version} \u00b7 YT ${d.api_key_configured?'\u2713':'\u2717'} \u00b7 GPT ${d.openai_configured?'\u2713':'\u2717'} \u00b7 \ud669\uae08\ucc44\ub110 ${d.golden_channels||0}\uac1c`;
+  } catch {
+    document.getElementById('sdot').classList.add('off');
+    document.getElementById('stxt').textContent = 'localhost:8000 \uc5f0\uacb0 \uc548\ub428';
+  }
+}
+
+function toggleStep(n) { document.getElementById(`sbd${n}`).classList.toggle('open'); }
+function openStep(n)   { document.getElementById(`sbd${n}`).classList.add('open'); }
+
+function setStep(n, state, badge) {
+  document.getElementById(`step${n}`).className = `step ${state}`;
+  const num = document.getElementById(`sn${n}`);
+  num.innerHTML = state === 'active' ? '<span class="sring"></span>' : n;
+  document.getElementById(`sb${n}`).textContent = badge;
+}
+
+async function runAnalyze() {
+  const url = document.getElementById('urlInput').value.trim();
+  if (!url) { alert('YouTube URL\uc744 \uc785\ub825\ud574 \uc8fc\uc138\uc694'); return; }
+
+  const btn = document.getElementById('btnAnalyze');
+  btn.disabled = true; btn.textContent = '\ubd84\uc11d \uc911...';
+  for (let i=1;i<=5;i++) setStep(i,'','\ub300\uae30');
+  setStep(1,'active','\ubd84\uc11d \uc911'); openStep(1);
+  document.getElementById('videoCard').classList.remove('show');
+
+  try {
+    const d = await fetch(`${API}/analyze`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        youtube_url:    url,
+        fetch_comments: document.getElementById('fetchComments').checked,
+        max_comments:   parseInt(document.getElementById('maxComments').value),
+      })
+    }).then(r=>r.json());
+
+    if (d.error) throw new Error(d.error);
+    currentJobId   = d.job_id;
+    currentVideoId = d.video_id;
+    pollAnalyze();
+  } catch(e) {
+    alert('\uc624\ub958: '+e.message);
+    btn.disabled = false; btn.textContent = '\ubd84\uc11d \uc2dc\uc791';
+  }
+}
+
+const ANALYZE_STEPS = [
+  {n:1, label:'\uc601\uc0c1 \uc815\ubcf4 \uc870\ud68c'},
+  {n:2, label:'\uc800\uc791\uad8c \ud310\ubcc4'},
+  {n:3, label:'\ub313\uae00 \uc218\uc9d1'},
+  {n:4, label:'\uc74c\uc131 \ubd84\uc11d (Whisper)'},
+  {n:5, label:'\ucf58\ud150\uce20 \ubd84\uc11d'},
+  {n:6, label:'\uc6d0\uc791\uc790 \ucd94\uc815'},
+  {n:7, label:'\ud14d\uc2a4\ud2b8 \uac10\uc9c0 (OCR)'},
+];
+
+function showAnalyzeProgress(prog) {
+  const step = prog?.step || 0;
+  const total = prog?.total || 7;
+  const pct = Math.round((step / total) * 100);
+
+  let html = `<div style="padding:20px">`;
+  html += `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+    <span style="font-size:14px;font-weight:700;color:var(--text)">\ubd84\uc11d \uc9c4\ud589 \uc911</span>
+    <span style="font-size:13px;font-weight:600;color:var(--accent)">${pct}%</span>
+  </div>`;
+  html += `<div style="width:100%;height:4px;background:var(--border);border-radius:2px;overflow:hidden;margin-bottom:18px">
+    <div style="width:${pct}%;height:100%;background:var(--accent);border-radius:2px;transition:width .5s"></div>
+  </div>`;
+  html += `<div style="display:flex;flex-direction:column;gap:8px">`;
+  for (const s of ANALYZE_STEPS) {
+    const isCurrent = s.n === step;
+    const isDone = s.n < step;
+    const icon = isDone ? '\u2705' : isCurrent ? '<span class="sring" style="width:14px;height:14px"></span>' : '\u23f3';
+    const color = isDone ? 'var(--muted)' : isCurrent ? 'var(--text)' : 'var(--muted)';
+    const weight = isCurrent ? '600' : '400';
+    const opacity = isDone ? '0.5' : isCurrent ? '1' : '0.35';
+    html += `<div style="display:flex;align-items:center;gap:10px;opacity:${opacity}">
+      <span style="font-size:13px;min-width:18px;text-align:center">${icon}</span>
+      <span style="font-size:13px;font-weight:${weight};color:${color}">${s.label}</span>
+    </div>`;
+  }
+  html += `</div></div>`;
+
+  // 현재 진행 중인 STEP에 해당하는 대시보드 단계 표시
+  const stepMap = {1:1, 2:1, 3:2, 4:2, 5:2, 6:1, 7:2};
+  const dashStep = stepMap[step] || 1;
+  setStep(dashStep, 'active', ANALYZE_STEPS[step-1]?.label || '\ubd84\uc11d \uc911');
+  document.getElementById('copyrightResult').innerHTML = html;
+  document.getElementById('analysisResult').innerHTML = html;
+}
+
+async function pollAnalyze() {
+  try {
+    const d = await fetch(`${API}/analyze/status?job_id=${currentJobId}`).then(r=>r.json());
+    if (d.status === 'done') {
+      if (d.error) {
+        alert('\ubd84\uc11d \uc2e4\ud328: '+d.error);
+        document.getElementById('btnAnalyze').disabled = false;
+        document.getElementById('btnAnalyze').textContent = '\ubd84\uc11d \uc2dc\uc791';
+        return;
+      }
+      currentData = d;
+      renderResult(d);
+      document.getElementById('btnAnalyze').disabled = false;
+      document.getElementById('btnAnalyze').textContent = '\ubd84\uc11d \uc2dc\uc791';
+    } else {
+      // 진행 상황 표시
+      if (d.progress) showAnalyzeProgress(d.progress);
+      setTimeout(pollAnalyze, 1200);
+    }
+  } catch { setTimeout(pollAnalyze, 2000); }
+}
+
+function renderResult(d) {
+  const vi = d.video_info, cr = d.copyright, an = d.analysis, cmt = d.comments||[];
+  const origin = d.origin_check || {};
+
+  // 영상 카드
+  document.getElementById('vThumb').src = vi.thumbnail_url;
+  document.getElementById('vTitle').textContent   = vi.title;
+  document.getElementById('vChannel').textContent = vi.channel_title;
+  document.getElementById('vStats').innerHTML = `
+    <div class="v-stat"><span>\uc870\ud68c\uc218</span><strong>${an.stats.view_count}</strong></div>
+    <div class="v-stat"><span>\uc88b\uc544\uc694</span><strong>${an.stats.like_count}</strong></div>
+    <div class="v-stat"><span>\ub313\uae00</span><strong>${an.stats.comment_count}</strong></div>`;
+  document.getElementById('videoCard').classList.add('show');
+
+  // STEP 1: 저작권
+  const canUse = cr.verdict === 'SAFE' || cr.verdict === 'CAUTION';
+  setStep(1, canUse?'done':'error', cr.verdict); openStep(1);
+
+  const icons = {SAFE:'\u2705',CAUTION:'\u26a0\ufe0f',RISKY:'\ud83d\udd36',REJECT:'\u274c'};
+  const signalsHTML = cr.risk_signals.length
+    ? `<div style="margin-top:10px">${cr.risk_signals.map(s=>`<span class="risk-pill">${esc(s)}</span>`).join('')}</div>` : '';
+
+  // 리업로드 경고 섹션
+  const reuploadHTML = cr.is_reupload ? `
+    <div style="margin-top:14px;padding:14px 16px;background:rgba(255,149,0,.05);border:0.5px solid rgba(255,149,0,.2);border-radius:12px">
+      <div style="font-size:12px;font-weight:600;color:#c93400;margin-bottom:8px">
+        \u26a0\ufe0f \ub9ac\uc5c5\ub85c\ub4dc / \ud3b8\uc9d1 \uc601\uc0c1 \uac10\uc9c0
+      </div>
+      <div style="font-size:12px;color:var(--text-2);line-height:1.7;margin-bottom:10px">
+        \uc774 \uc601\uc0c1\uc740 \uc6d0\uc791\uc790\uac00 \uc9c1\uc811 \uc62c\ub9b0 \uc601\uc0c1\uc774 \uc544\ub2d0 \uac00\ub2a5\uc131\uc774 \ub192\uc2b5\ub2c8\ub2e4.<br>
+        \ud3b8\uc9d1 \ucc44\ub110 \ub610\ub294 \ucef4\ud544\ub808\uc774\uc158 \ucc44\ub110\uc774 \uc6d0\uc791\uc790 \uc601\uc0c1\uc744 \uc7ac\uac00\uacf5\ud55c \uac83\uc73c\ub85c \ucd94\uc815\ub429\ub2c8\ub2e4.<br>
+        <strong style="color:var(--red)">\uc6d0\uc791\uc790\uc758 \ud5c8\ub77d \uc5c6\uc774 \uc774 \uc601\uc0c1\uc744 \uc0ac\uc6a9\ud558\uba74 \uc800\uc791\uad8c \uce68\ud574\uac00 \ub420 \uc218 \uc788\uc2b5\ub2c8\ub2e4.</strong>
+      </div>
+      ${cr.original_hints && cr.original_hints.length ? `
+      <div style="font-size:11px;font-weight:600;color:#c93400;margin-bottom:6px">\uc6d0\uc791\uc790 \ud78c\ud2b8 (\uc124\uba85\ub780 \ucd94\ucd9c)</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px">
+        ${cr.original_hints.map(h=>`<span style="background:rgba(255,149,0,.08);border-radius:980px;padding:3px 10px;font-size:11px;color:#c93400">${esc(h)}</span>`).join('')}
+      </div>` : ''}
+      <div style="font-size:12px;font-weight:600;color:var(--text-2);margin-bottom:8px">\ud83d\udd0d \uc6d0\uc791\uc790 \ucc3e\ub294 \ubc29\ubc95</div>
+      <div style="font-size:12px;color:var(--muted);line-height:2">
+        1. <strong style="color:var(--text-2)">\uc601\uc0c1 \uc124\uba85\ub780</strong>\uc5d0\uc11c \ucd9c\ucc98\u00b7\ud06c\ub808\ub527 \ud655\uc778<br>
+        2. <strong style="color:var(--text-2)">Google \uc774\ubbf8\uc9c0 \uc5ed\uac80\uc0c9</strong> \u2014 \uc378\ub124\uc77c\uc744 \uad6c\uae00\uc5d0 \ub4dc\ub798\uadf8<br>
+        3. <a href="https://www.google.com/search?q=${encodeURIComponent(currentData?.video_info?.title||'')}" target="_blank" style="color:var(--accent);text-decoration:none">\u2192 \uc81c\ubaa9\uc73c\ub85c YouTube \uc6d0\ubcf8 \uac80\uc0c9</a><br>
+        4. <strong style="color:var(--text-2)">\ub313\uae00</strong>\uc5d0\uc11c \uc6d0\ubcf8 \ub9c1\ud06c \uc5b8\uae09 \ud655\uc778<br>
+        5. <a href="https://tineye.com" target="_blank" style="color:var(--accent);text-decoration:none">\u2192 TinEye</a> \ub610\ub294 <a href="https://images.google.com" target="_blank" style="color:var(--accent);text-decoration:none">\u2192 Google \uc774\ubbf8\uc9c0 \uac80\uc0c9</a>\uc73c\ub85c \uc5ed\ucd94\uc801
+      </div>
+    </div>` : '';
+
+  // 원작자 추정 결과
+  const originHTML = origin.has_earlier ? `
+    <div style="margin-top:14px;padding:14px 16px;background:rgba(88,86,214,.05);border:0.5px solid rgba(88,86,214,.15);border-radius:12px">
+      <div style="font-size:12px;font-weight:600;color:var(--indigo);margin-bottom:8px">
+        \ud83d\udd0d \uc6d0\uc791\uc790 \ucd94\uc815 \uacb0\uacfc (\uc2e0\ub8b0\ub3c4: ${origin.confidence === 'high' ? '\ub192\uc74c' : '\ubcf4\ud1b5'})
+      </div>
+      <div style="font-size:12px;color:var(--text-2);line-height:1.7;margin-bottom:10px">
+        ${esc(origin.reason)}
+      </div>
+      ${origin.likely_original ? `
+      <div style="background:rgba(88,86,214,.05);border-radius:10px;padding:10px 12px;margin-bottom:10px">
+        <div style="font-size:11px;color:var(--indigo);font-weight:600;margin-bottom:4px">\ucd94\uc815 \uc6d0\uc791\uc790</div>
+        <div style="font-size:13px;font-weight:600;color:var(--text);margin-bottom:2px">${esc(origin.likely_original.channel)}</div>
+        <div style="font-size:11px;color:var(--muted)">${esc(origin.likely_original.title)}</div>
+        <div style="font-size:11px;color:var(--muted);margin-top:4px">\uc5c5\ub85c\ub4dc: ${origin.likely_original.published_at?.slice(0,10)||''}</div>
+        <a href="${origin.likely_original.url}" target="_blank" style="font-size:11px;color:var(--accent);text-decoration:none;margin-top:6px;display:inline-block">\u2192 \uc6d0\ubcf8 \uc601\uc0c1 \ud655\uc778</a>
+      </div>` : ''}
+      ${origin.candidates && origin.candidates.length > 1 ? `
+      <div style="font-size:11px;font-weight:600;color:var(--indigo);margin-bottom:6px">\uc720\uc0ac \uc601\uc0c1 (\uc5c5\ub85c\ub4dc \ub0a0\uc9dc\uc21c)</div>
+      <div style="display:flex;flex-direction:column;gap:4px">
+        ${origin.candidates.slice(0,3).map(c => `
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--muted);padding:4px 0;border-bottom:0.5px solid var(--border)">
+            <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(c.channel)} \u2014 ${esc(c.title?.slice(0,30))}</span>
+            <a href="${c.url}" target="_blank" style="color:var(--accent);text-decoration:none;margin-left:8px;white-space:nowrap">${c.published_at?.slice(0,10)||''}</a>
+          </div>`).join('')}
+      </div>` : ''}
+    </div>` : (origin.reason ? `
+    <div style="margin-top:14px;padding:10px 14px;background:rgba(52,199,89,.04);border:0.5px solid rgba(52,199,89,.15);border-radius:12px">
+      <div style="font-size:12px;color:#248a3d">\u2705 ${esc(origin.reason)}</div>
+    </div>` : '');
+
+  document.getElementById('copyrightResult').innerHTML = `
+    <div class="cr-banner cr-${cr.verdict}">
+      <span class="cr-icon">${icons[cr.verdict]||'?'}</span>
+      <div class="cr-info">
+        <div class="cr-verdict">${cr.verdict}${cr.is_reupload?' \u00b7 \ub9ac\uc5c5\ub85c\ub4dc \uc758\uc2ec':''}</div>
+        <div class="cr-reason">${esc(cr.reason)}</div>
+      </div>
+    </div>
+    <div class="cr-action">${esc(cr.action)}</div>
+    ${signalsHTML}
+    ${reuploadHTML}
+    ${originHTML}`;
+
+  if (!canUse) {
+    ['step2','step3','step4','step5'].forEach(id=>{
+      const el = document.getElementById(id);
+      if (el) { el.className='step error'; document.getElementById(id.replace('step','sb')).textContent='\uacbd\uace0'; }
+    });
+    document.getElementById('analysisResult').innerHTML =
+      '<div class="empty"><div class="empty-icon">\u26a0\ufe0f</div>\uc800\uc791\uad8c\uc774 \uc758\uc2ec\ub418\ub294 \uc601\uc0c1\uc785\ub2c8\ub2e4.<br>\uc544\ub798 \ubc84\ud2bc\uc744 \ud074\ub9ad\ud558\uba74 \uacc4\uc18d \uc9c4\ud589\ud560 \uc218 \uc788\uc2b5\ub2c8\ub2e4.</div>';
+
+    // 저작권 경고 바이패스 버튼 추가
+    document.getElementById('copyrightResult').innerHTML += `
+      <div style="margin-top:16px;padding:16px;background:rgba(255,59,48,.04);border:0.5px solid rgba(255,59,48,.15);border-radius:12px;text-align:center">
+        <div style="font-size:13px;color:var(--text-2);margin-bottom:12px;line-height:1.7">
+          \u26a0\ufe0f <strong style="color:var(--red)">\uc800\uc791\uad8c\uc774 \uc758\uc2ec\ub418\ub294 \uc601\uc0c1\uc785\ub2c8\ub2e4.</strong><br>
+          \uadf8\ub7fc\uc5d0\ub3c4 \uacc4\uc18d \uc9c4\ud589\ud558\uc2dc\uaca0\uc2b5\ub2c8\uae4c?
+        </div>
+        <button class="btn-pill grad" onclick="bypassCopyright()" style="background:var(--red)">
+          \uacbd\uace0\ub97c \ud655\uc778\ud558\uace0 \uacc4\uc18d \uc9c4\ud589
+        </button>
+      </div>`;
+    return;
+  }
+
+  // STEP 2: 콘텐츠 분석
+  setStep(2,'done','\uc644\ub8cc'); openStep(2);
+  const topCmt = cmt.slice(0,5);
+  const transHTML = d.transcription && d.transcription.status === 'ok' ? `
+    <div style="margin-top:18px;padding:16px;background:var(--card);border:0.5px solid var(--border);border-radius:14px">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px">
+        <span style="font-size:18px">\ud83c\udfa4</span>
+        <span style="font-size:13px;font-weight:700;color:var(--text)">\uc74c\uc131 \ubd84\uc11d \uacb0\uacfc</span>
+        <span style="font-size:11px;color:var(--muted);background:var(--bg);padding:2px 8px;border-radius:6px">${esc(d.transcription.language || '?')}</span>
+      </div>
+      <div style="font-size:13px;color:var(--text-2);line-height:1.8;max-height:200px;overflow-y:auto;white-space:pre-wrap;word-break:keep-all">${esc(d.transcription.text)}</div>
+      ${d.transcription.segments && d.transcription.segments.length ? `
+      <details style="margin-top:12px">
+        <summary style="font-size:11px;color:var(--accent);cursor:pointer;font-weight:600">\ud83d\udcc4 \ud0c0\uc784\uc2a4\ud0ec\ud504\ubcc4 \uc804\uc0ac (${d.transcription.segments.length}\uad6c\uac04)</summary>
+        <div style="margin-top:8px;display:flex;flex-direction:column;gap:4px;max-height:200px;overflow-y:auto">
+          ${d.transcription.segments.map(s => `
+            <div style="display:flex;gap:10px;font-size:11px;padding:4px 0;border-bottom:0.5px solid var(--border)">
+              <span style="color:var(--accent);font-weight:600;white-space:nowrap;min-width:80px">${s.start.toFixed(1)}s ~ ${s.end.toFixed(1)}s</span>
+              <span style="color:var(--text-2)">${esc(s.text)}</span>
+            </div>`).join('')}
+        </div>
+      </details>` : ''}
+    </div>` : (d.transcription && d.transcription.error ? `
+    <div style="margin-top:14px;padding:10px 14px;background:rgba(255,59,48,.04);border:0.5px solid rgba(255,59,48,.12);border-radius:10px">
+      <span style="font-size:12px;color:var(--muted)">\ud83c\udfa4 \uc74c\uc131 \ubd84\uc11d: ${esc(d.transcription.error)}</span>
+    </div>` : '');
+  const textRegHTML = d.text_regions && d.text_regions.length ? `
+    <div style="margin-top:14px;padding:16px;background:var(--card);border:0.5px solid var(--border);border-radius:14px">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px">
+        <span style="font-size:18px">\ud83d\udcdd</span>
+        <span style="font-size:13px;font-weight:700;color:var(--text)">\uac10\uc9c0\ub41c \ud14d\uc2a4\ud2b8 \uc601\uc5ed</span>
+        <span style="font-size:11px;color:var(--orange);background:rgba(255,149,0,.08);padding:2px 8px;border-radius:6px">${d.text_regions.length}\uac1c</span>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px">
+        ${d.text_regions.map(r => `
+          <span style="background:rgba(255,149,0,.06);border:0.5px solid rgba(255,149,0,.15);border-radius:8px;padding:4px 10px;font-size:11px;color:var(--text-2)">
+            ${r.texts.map(t => esc(t)).join(' / ')}
+          </span>`).join('')}
+      </div>
+      <div style="margin-top:10px;font-size:11px;color:var(--muted)">\ud83d\udca1 \uc124\uc815\uc5d0\uc11c \u201c\ud14d\uc2a4\ud2b8 \uc81c\uac70\u201d\ub97c \ud65c\uc131\ud654\ud558\uba74 \ub80c\ub354\ub9c1 \uc2dc \uc790\ub3d9 \uc81c\uac70\ub429\ub2c8\ub2e4</div>
+    </div>` : '';
+  document.getElementById('analysisResult').innerHTML = `
+    <div class="a-grid">
+      <div class="a-cell"><div class="a-label">\ucc44\ub110</div><div class="a-value">${esc(vi.channel_title)}</div></div>
+      <div class="a-cell"><div class="a-label">\uac8c\uc2dc\uc77c</div><div class="a-value">${vi.published_at?.slice(0,10)||'-'}</div></div>
+      <div class="a-cell"><div class="a-label">\ub77c\uc774\uc120\uc2a4</div><div class="a-value">${vi.license==='creativeCommon'?'CC':'YouTube \ud45c\uc900'}</div></div>
+      <div class="a-cell"><div class="a-label">\ud0dc\uadf8</div><div class="a-value" style="font-size:12px">${(an.tags||[]).slice(0,4).join(', ')||'-'}</div></div>
+    </div>
+    ${vi.description?`<div class="desc-box">${esc(vi.description.slice(0,400))}</div>`:''}
+    ${topCmt.length?`
+    <div class="comments-title">\ud83d\udcac \uc778\uae30 \ub313\uae00</div>
+    <div class="comment-list">
+      ${topCmt.map(c=>`
+        <div class="comment-item">
+          <span class="c-heart">${c.likes>0?'\u2665 '+c.likes:''}</span>
+          <span class="c-text">${esc(c.text.slice(0,150))}</span>
+        </div>`).join('')}
+    </div>`:''}
+    ${transHTML}
+    ${textRegHTML}`;
+
+  // STEP 3: 대본
+  setStep(3,'done','\uc900\ube44\ub428'); openStep(3);
+  document.getElementById('scriptSection').innerHTML = `
+    <div class="a-label" style="margin-bottom:8px">GPT \ud504\ub86c\ud504\ud2b8</div>
+    <div class="prompt-preview" id="gptPrompt">${esc(an.gpt_prompt)}</div>
+    <div class="action-row">
+      <button class="btn-pill outline" onclick="openGPT()">\u2197 GPT\uc5d0\uc11c \ub300\ubcf8 \uc791\uc131</button>
+      <button class="btn-pill outline" onclick="pasteScript()">\u2318 \ub300\ubcf8 \ubd99\uc5ec\ub123\uae30</button>
+      <button class="btn-pill outline" onclick="genScriptAPI()" id="btnApi">\u26a1 API \uc790\ub3d9 \uc0dd\uc131</button>
+    </div>
+    <div class="script-box">
+      <textarea class="script-ta" id="scriptTA"
+        placeholder="GPT\uc5d0\uc11c \uc791\uc131\ud55c \ub300\ubcf8\uc744 \ubd99\uc5ec\ub123\uac70\ub098 API\ub85c \uc790\ub3d9 \uc0dd\uc131\ud558\uc138\uc694..."
+        oninput="onScriptChange()"></textarea>
+      <div class="script-foot">
+        <span class="char-c" id="charC">0\uc790</span>
+        <button class="btn-pill grad" id="btnTTS" onclick="genTTS()" disabled>\ud83c\udf99\ufe0f TTS \uc0dd\uc131</button>
+      </div>
+    </div>`;
+
+  // STEP 4 초기화
+  document.getElementById('ttsSection').innerHTML = `
+    <div class="tts-player" id="ttsPlayer">
+      <div class="tp-label">\ud83c\udfa7 \ub098\ub808\uc774\uc158 \ubbf8\ub9ac\ub4e3\uae30</div>
+      <audio controls preload="none" id="ttsAudio" style="width:100%;height:36px"></audio>
+    </div>
+    <div class="empty" id="ttsHint"><div class="empty-icon">\ud83c\udf99\ufe0f</div>\ub300\ubcf8 \uc791\uc131 \ud6c4 TTS\ub97c \uc0dd\uc131\ud558\uc138\uc694</div>`;
+
+  // STEP 5 초기화
+  document.getElementById('renderSection').innerHTML =
+    '<div class="empty"><div class="empty-icon">\ud83c\udfac</div>TTS \uc644\ub8cc \ud6c4 \ub80c\ub354\ub9c1 \ubc84\ud2bc\uc774 \ud65c\uc131\ud654\ub429\ub2c8\ub2e4</div>';
+}
+
+// ── GPT 연동 ──────────────────────────────────────────────────
+async function openGPT() {
+  const prompt = document.getElementById('gptPrompt')?.textContent||'';
+  try { await navigator.clipboard.writeText(prompt); } catch {}
+  window.open(GPT_LINK,'_blank');
+  alert('\ud504\ub86c\ud504\ud2b8\uac00 \ud074\ub9bd\ubcf4\ub4dc\uc5d0 \ubcf5\uc0ac\ub410\uc5b4\uc694 \ud83d\udccb\n\nChatGPT \ucc3d\uc5d0\uc11c Cmd+V \u2192 \ub300\ubcf8 \ubc1b\uae30\n\u2192 \uc804\uccb4 \ubcf5\uc0ac(Cmd+A \u2192 Cmd+C)\n\u2192 \u2318 \ub300\ubcf8 \ubd99\uc5ec\ub123\uae30 \ubc84\ud2bc \ud074\ub9ad');
+}
+
+async function pasteScript() {
+  try {
+    const text = await navigator.clipboard.readText();
+    if (!text.trim()) { alert('\ud074\ub9bd\ubcf4\ub4dc\uac00 \ube44\uc5b4\uc788\uc2b5\ub2c8\ub2e4'); return; }
+    document.getElementById('scriptTA').value = text.trim();
+    onScriptChange();
+  } catch { alert('\ud074\ub9bd\ubcf4\ub4dc \uc811\uadfc \uc2e4\ud328 \u2014 \uc9c1\uc811 \ud14d\uc2a4\ud2b8\ubc15\uc2a4\uc5d0 \ubd99\uc5ec\ub123\uae30 \ud574\uc8fc\uc138\uc694'); }
+}
+
+async function genScriptAPI() {
+  const key = document.getElementById('openaiKey').value.trim();
+  if (!key) { alert('OpenAI API \ud0a4\ub97c \uc785\ub825\ud574 \uc8fc\uc138\uc694'); return; }
+  if (!currentData) return;
+  const btn = document.getElementById('btnApi');
+  btn.disabled=true; btn.textContent='\uc0dd\uc131 \uc911...';
+  const vi=currentData.video_info, an=currentData.analysis;
+  try {
+    const d = await fetch(`${API}/script/generate`,{
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        video_id: vi.video_id, title: vi.title,
+        description: vi.description, channel_title: vi.channel_title,
+        comment_summary: an.comment_summary, openai_api_key: key,
+        transcription_text: currentData.transcription?.text || '',
+      })
+    }).then(r=>r.json());
+    if (d.script) { document.getElementById('scriptTA').value=d.script; onScriptChange(); }
+  } catch(e) { alert('\uc624\ub958: '+e.message); }
+  finally { btn.disabled=false; btn.textContent='\u26a1 API \uc790\ub3d9 \uc0dd\uc131'; }
+}
+
+function onScriptChange() {
+  const ta=document.getElementById('scriptTA');
+  const cc=document.getElementById('charC');
+  const btn=document.getElementById('btnTTS');
+  if (cc)  cc.textContent = `${ta.value.length}\uc790`;
+  if (btn) btn.disabled   = !ta.value.trim();
+}
+
+// ── TTS ───────────────────────────────────────────────────────
+async function genTTS() {
+  const script = document.getElementById('scriptTA')?.value?.trim();
+  if (!script||!currentVideoId) return;
+  const btn=document.getElementById('btnTTS');
+  btn.disabled=true; btn.textContent='\ubcc0\ud658 \uc911...';
+  setStep(4,'active','\ubcc0\ud658 \uc911');
+  try {
+    const d = await fetch(`${API}/tts/convert`,{
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        video_id: currentVideoId, script, lang:'ko',
+        gender: document.getElementById('ttsGender').value,
+        rate: document.getElementById('ttsRate').value,
+      })
+    }).then(r=>r.json());
+
+    if (d.status==='ok') {
+      setStep(4,'done','\uc644\ub8cc'); openStep(4);
+      const player=document.getElementById('ttsPlayer');
+      const audio =document.getElementById('ttsAudio');
+      if (player&&audio) {
+        player.classList.add('show');
+        audio.src=`${API}/tts/audio/${currentVideoId}?t=${Date.now()}`;
+        audio.load();
+      }
+      document.getElementById('ttsHint').style.display='none';
+
+      // 대본 자동 저장
+      if (currentJobId) {
+        fetch(`${API}/script/save`, {
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({ job_id: currentJobId, video_id: currentVideoId, script }),
+        }).catch(()=>{});
+      }
+
+      // 렌더링 활성화
+      setStep(5,'','\uc900\ube44\ub428');
+      document.getElementById('renderSection').innerHTML = `
+        <div class="render-card">
+          <div style="font-size:15px;font-weight:600;margin-bottom:14px;color:var(--text)">\ub80c\ub354\ub9c1 \uc900\ube44 \uc644\ub8cc</div>
+          <div class="render-hint">\uc601\uc0c1 \ub2e4\uc6b4\ub85c\ub4dc + FFmpeg \ub80c\ub354\ub9c1\uc744 \uc790\ub3d9 \uc2e4\ud589\ud569\ub2c8\ub2e4</div>
+          <button class="btn-pill grad" style="margin-top:14px" id="btnRender" onclick="startRender()">\ud83c\udfac \ub80c\ub354\ub9c1 \uc2dc\uc791</button>
+        </div>`;
+    }
+  } catch(e) { alert('TTS \uc2e4\ud328: '+e.message); setStep(4,'error','\uc624\ub958'); }
+  finally { btn.disabled=false; btn.textContent='\ud83c\udf99\ufe0f TTS \uc0dd\uc131'; }
+}
+
+let currentRenderId = null;
+
+async function startRender() {
+  if (!currentJobId || !currentVideoId) return;
+  const btn = document.getElementById('btnRender');
+  if (btn) { btn.disabled = true; btn.textContent = '\ub80c\ub354\ub9c1 \uc911...'; }
+  setStep(5, 'active', '\ub80c\ub354\ub9c1 \uc911'); openStep(5);
+
+  document.getElementById('renderSection').innerHTML = `
+    <div class="render-card">
+      <div style="margin-bottom:12px"><span class="sring"></span></div>
+      <div style="font-size:14px;font-weight:600;margin-bottom:6px;color:var(--text)">\ub80c\ub354\ub9c1 \uc9c4\ud589 \uc911...</div>
+      <div class="render-hint">\uc601\uc0c1 \ub2e4\uc6b4\ub85c\ub4dc \u2192 FFmpeg \ub80c\ub354\ub9c1 \u2192 mp4 \uc644\uc131<br>\ucd5c\ub300 5\ubd84 \uc18c\uc694\ub420 \uc218 \uc788\uc2b5\ub2c8\ub2e4</div>
+    </div>`;
+
+  try {
+    const d = await fetch(`${API}/render`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ job_id: currentJobId, video_id: currentVideoId, subtitle_blur: document.getElementById('subtitleBlur').checked, remove_text: document.getElementById('removeText').checked }),
+    }).then(r => r.json());
+    currentRenderId = d.render_id;
+    pollRender();
+  } catch(e) {
+    alert('\ub80c\ub354\ub9c1 \uc2dc\uc791 \uc2e4\ud328: ' + e.message);
+    setStep(5, 'error', '\uc624\ub958');
+  }
+}
+
+async function pollRender() {
+  if (!currentRenderId) return;
+  try {
+    const d = await fetch(`${API}/render/status?render_id=${currentRenderId}`).then(r => r.json());
+    if (d.status === 'done') {
+      renderComplete();
+    } else if (d.status === 'error') {
+      setStep(5, 'error', '\uc624\ub958');
+      document.getElementById('renderSection').innerHTML = `
+        <div class="render-card">
+          <div style="color:var(--red);font-size:14px;font-weight:600;margin-bottom:8px">\ub80c\ub354\ub9c1 \uc2e4\ud328</div>
+          <div class="render-hint">${esc(d.error || '\uc54c \uc218 \uc5c6\ub294 \uc624\ub958')}</div>
+          <button class="btn-pill outline" style="margin-top:14px" onclick="startRender()">\uc7ac\uc2dc\ub3c4</button>
+        </div>`;
+    } else {
+      // 진행률 표시
+      const stage = d.progress_stage || '';
+      const pct = d.progress_percent || 0;
+      const stageLabel = stage === '\ub80c\ub354\ub9c1' ? '\ub80c\ub354\ub9c1' : stage === '\uc644\ub8cc' ? '\uc644\ub8cc' : stage === '\uc900\ube44' ? '\uc900\ube44' : stage || '\uc900\ube44';
+      const progressHTML = stage ? `
+        <div style="margin:16px 0">
+          <div style="display:flex;justify-content:space-between;margin-bottom:6px">
+            <span style="font-size:12px;color:var(--muted)">${stageLabel} \uc911...</span>
+            <span style="font-size:12px;font-weight:600;color:var(--accent)">${pct}%</span>
+          </div>
+          <div style="width:100%;height:4px;background:var(--card);border-radius:2px;overflow:hidden">
+            <div style="width:${pct}%;height:100%;background:var(--accent);border-radius:2px;transition:width .5s"></div>
+          </div>
+        </div>` : '';
+      document.getElementById('renderSection').innerHTML = `
+        <div class="render-card">
+          <div style="margin-bottom:12px"><span class="sring"></span></div>
+          <div style="font-size:14px;font-weight:600;margin-bottom:6px;color:var(--text)">\ub80c\ub354\ub9c1 \uc9c4\ud589 \uc911...</div>
+          ${progressHTML}
+          <div class="render-hint">\uc601\uc0c1 \ub2e4\uc6b4\ub85c\ub4dc \u2192 FFmpeg \ub80c\ub354\ub9c1 \u2192 mp4 \uc644\uc131</div>
+        </div>`;
+      document.getElementById('sb5').textContent = pct > 0 ? `${pct}%` : stageLabel;
+      setTimeout(pollRender, 1500);
+    }
+  } catch { setTimeout(pollRender, 3000); }
+}
+
+function renderComplete() {
+  setStep(5, 'done', '\uc644\ub8cc');
+  document.getElementById('renderSection').innerHTML = `
+    <div class="render-card">
+      <div style="font-size:28px;margin-bottom:10px">\ud83c\udf89</div>
+      <div style="font-size:15px;font-weight:600;margin-bottom:6px;color:var(--text)">${esc(currentData?.video_info?.title?.slice(0,50)||'')}</div>
+      <div class="render-cmd">${currentVideoId}_shorts.mp4 \u00b7 1080\u00d71920</div>
+      <div style="color:#248a3d;font-size:13px;font-weight:600;margin-bottom:14px">\ub80c\ub354\ub9c1 \uc644\ub8cc</div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">
+        <a href="${API}/render/download/${currentVideoId}" download
+           class="btn-pill grad" style="text-decoration:none;display:inline-flex">
+          \u2b07 \uc644\uc131 \uc601\uc0c1 \ub2e4\uc6b4\ub85c\ub4dc
+        </a>
+        <a href="${API}/render/capcut-package/${currentVideoId}" download
+           class="btn-pill outline" style="text-decoration:none;display:inline-flex;gap:6px">
+          \ud83c\udfac CapCut \uc18c\uc7ac \ud328\ud0a4\uc9c0
+        </a>
+      </div>
+      <div style="margin-top:12px;font-size:11px;color:var(--muted)">
+        CapCut \ud328\ud0a4\uc9c0: \uc601\uc0c1 + TTS \uc624\ub514\uc624 + SRT \uc790\ub9c9 + \uba54\ud0c0\ub370\uc774\ud130
+      </div>
+    </div>`;
+}
+
+function bypassCopyright() {
+  if (!currentData) return;
+  const d = currentData;
+  const vi = d.video_info, an = d.analysis, cmt = d.comments||[];
+
+  setStep(1,'done', d.copyright.verdict + ' (\uc9c4\ud589)'); openStep(1);
+
+  // STEP 2: 콘텐츠 분석
+  setStep(2,'done','\uc644\ub8cc'); openStep(2);
+  const topCmt = cmt.slice(0,5);
+  document.getElementById('analysisResult').innerHTML = `
+    <div class="a-grid">
+      <div class="a-cell"><div class="a-label">\ucc44\ub110</div><div class="a-value">${esc(vi.channel_title)}</div></div>
+      <div class="a-cell"><div class="a-label">\uac8c\uc2dc\uc77c</div><div class="a-value">${vi.published_at?.slice(0,10)||'-'}</div></div>
+      <div class="a-cell"><div class="a-label">\ub77c\uc774\uc120\uc2a4</div><div class="a-value">${vi.license==='creativeCommon'?'CC':'YouTube \ud45c\uc900'}</div></div>
+      <div class="a-cell"><div class="a-label">\ud0dc\uadf8</div><div class="a-value" style="font-size:12px">${(an.tags||[]).slice(0,4).join(', ')||'-'}</div></div>
+    </div>
+    ${vi.description?`<div class="desc-box">${esc(vi.description.slice(0,400))}</div>`:''}
+    ${topCmt.length?`
+    <div class="comments-title">\uc778\uae30 \ub313\uae00</div>
+    <div class="comment-list">
+      ${topCmt.map(c=>`
+        <div class="comment-item">
+          <span class="c-heart">${c.likes>0?'\u2665 '+c.likes:''}</span>
+          <span class="c-text">${esc(c.text.slice(0,150))}</span>
+        </div>`).join('')}
+    </div>`:''}`;
+
+  // STEP 3: 대본
+  setStep(3,'done','\uc900\ube44\ub428'); openStep(3);
+  document.getElementById('scriptSection').innerHTML = `
+    <div class="a-label" style="margin-bottom:8px">GPT \ud504\ub86c\ud504\ud2b8</div>
+    <div class="prompt-preview" id="gptPrompt">${esc(an.gpt_prompt)}</div>
+    <div class="action-row">
+      <button class="btn-pill outline" onclick="openGPT()">\u2197 GPT\uc5d0\uc11c \ub300\ubcf8 \uc791\uc131</button>
+      <button class="btn-pill outline" onclick="pasteScript()">\u2318 \ub300\ubcf8 \ubd99\uc5ec\ub123\uae30</button>
+      <button class="btn-pill outline" onclick="genScriptAPI()" id="btnApi">\u26a1 API \uc790\ub3d9 \uc0dd\uc131</button>
+    </div>
+    <div class="script-box">
+      <textarea class="script-ta" id="scriptTA"
+        placeholder="GPT\uc5d0\uc11c \uc791\uc131\ud55c \ub300\ubcf8\uc744 \ubd99\uc5ec\ub123\uac70\ub098 API\ub85c \uc790\ub3d9 \uc0dd\uc131\ud558\uc138\uc694..."
+        oninput="onScriptChange()"></textarea>
+      <div class="script-foot">
+        <span class="char-c" id="charC">0\uc790</span>
+        <button class="btn-pill grad" id="btnTTS" onclick="genTTS()" disabled>\ud83c\udf99\ufe0f TTS \uc0dd\uc131</button>
+      </div>
+    </div>`;
+
+  // STEP 4 초기화
+  setStep(4,'','\ub300\uae30');
+  document.getElementById('ttsSection').innerHTML = `
+    <div class="tts-player" id="ttsPlayer">
+      <div class="tp-label">\ud83c\udfa7 \ub098\ub808\uc774\uc158 \ubbf8\ub9ac\ub4e3\uae30</div>
+      <audio controls preload="none" id="ttsAudio" style="width:100%;height:36px"></audio>
+    </div>
+    <div class="empty" id="ttsHint"><div class="empty-icon">\ud83c\udf99\ufe0f</div>\ub300\ubcf8 \uc791\uc131 \ud6c4 TTS\ub97c \uc0dd\uc131\ud558\uc138\uc694</div>`;
+
+  // STEP 5 초기화
+  setStep(5,'','\ub300\uae30');
+  document.getElementById('renderSection').innerHTML =
+    '<div class="empty"><div class="empty-icon">\ud83c\udfac</div>TTS \uc644\ub8cc \ud6c4 \ub80c\ub354\ub9c1 \ubc84\ud2bc\uc774 \ud65c\uc131\ud654\ub429\ub2c8\ub2e4</div>';
+}
+
+function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+document.getElementById('urlInput').addEventListener('keydown',e=>{if(e.key==='Enter')runAnalyze()});
+checkServer();
+setInterval(checkServer,30000);
+</script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+# API 방식
+google-api-python-client==2.136.0
+google-auth-httplib2==0.2.0
+google-auth-oauthlib==1.2.1
+
+# 브라우저 방식
+playwright==1.44.0

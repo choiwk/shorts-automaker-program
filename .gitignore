@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+
+# Output files (generated, not source)
+shorts-auto-pipe/output/
+output/
+
+# Environment & secrets
+.env
+.env.local
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
+
+# Remotion artifacts
+public/videos/
+public/mp3/
+
+# Temp files
+*.tmp
+tmp/

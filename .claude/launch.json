@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "Remotion Studio",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["remotion", "studio", "src/index.ts"],
+      "port": 3000
+    },
+    {
+      "name": "Pipeline API (FastAPI)",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["-m", "uvicorn", "main:app", "--reload", "--host", "0.0.0.0", "--port", "8000", "--app-dir", "shorts-auto-pipe", "--reload-dir", "shorts-auto-pipe"],
+      "port": 8000
+    }
+  ]
+}
