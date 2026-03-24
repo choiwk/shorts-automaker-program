@@ -58,6 +58,8 @@ class TTSRequest(BaseModel):
     lang:     str = "ko"
     gender:   str = "female"
     rate:     str = "+25%"     # 기본 1.25배속
+    engine:   str = "edge-tts"   # edge-tts | elevenlabs | gemini | typecast
+    voice_id: str = ""           # 엔진별 음성 ID
 
 class ScriptRequest(BaseModel):
     video_id:           str
@@ -1025,7 +1027,9 @@ app.add_middleware(
 
 # v2 API 라우터 등록
 from app.routers.tts import router as tts_router
+from app.routers.project import router as project_router
 app.include_router(tts_router)
+app.include_router(project_router)
 
 # Static 파일 서빙 (JS/CSS 모듈)
 from fastapi.staticfiles import StaticFiles
@@ -1266,7 +1270,21 @@ async def save_script(req: ScriptSaveRequest):
 @app.post("/tts/convert")
 async def api_tts(req: TTSRequest):
     try:
-        path = await convert_to_mp3(req.script, req.video_id, req.lang, req.gender, req.rate)
+        # v2: 엔진/음성 지정 시 Provider 사용
+        engine = getattr(req, 'engine', 'edge-tts') or 'edge-tts'
+        voice_id = getattr(req, 'voice_id', '') or ''
+
+        if engine != 'edge-tts' and voice_id:
+            from app.services.tts.registry import get_provider
+            provider = get_provider(engine)
+            out_path = str(MP3_OUTPUT_DIR / f"{req.video_id}.mp3")
+            MP3_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+            # rate를 speed로 변환 ("+25%" → 1.25)
+            rate_str = getattr(req, 'rate', '+25%') or '+25%'
+            speed = 1.0 + int(rate_str.replace('%','').replace('+','') or '0') / 100
+            path = await provider.generate(req.script, voice_id, out_path, speed=speed)
+        else:
+            path = await convert_to_mp3(req.script, req.video_id, req.lang, req.gender, req.rate)
 
         # job 결과에 tts 반영
         tts_data = {"script": req.script, "mp3_path": path, "status": "ok"}

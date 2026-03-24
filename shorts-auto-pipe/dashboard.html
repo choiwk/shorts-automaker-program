@@ -514,6 +514,70 @@ main { padding: 24px 32px; max-width: 860px; }
 .step:nth-child(3) { animation-delay: .15s; }
 .step:nth-child(4) { animation-delay: .2s; }
 .step:nth-child(5) { animation-delay: .25s; }
+/* TTS Engine Panel */
+.tts-engines { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
+.tts-engine-card {
+  flex:1; min-width:140px; padding:14px; border-radius:12px;
+  background:var(--card); border:2px solid var(--border); cursor:pointer;
+  transition: all .2s;
+}
+.tts-engine-card:hover { border-color: var(--accent); }
+.tts-engine-card.active { border-color: var(--accent); background: rgba(0,200,100,0.08); }
+.tts-engine-card .eng-name { font-weight:700; font-size:14px; margin-bottom:4px; }
+.tts-engine-card .eng-desc { font-size:11px; color:var(--muted); }
+.tts-engine-card .eng-tags { display:flex; gap:4px; margin-top:8px; flex-wrap:wrap; }
+.tts-engine-card .eng-tag {
+  font-size:10px; padding:2px 7px; border-radius:8px;
+  background: var(--accent); color:#fff; font-weight:600;
+}
+.tts-engine-card .eng-tag.warn { background: #e5a100; }
+.tts-engine-card .eng-tag.off { background: var(--muted); }
+
+/* Voice list */
+.voice-search {
+  width:100%; padding:8px 12px; border-radius:8px; border:1px solid var(--border);
+  background:var(--bg); color:var(--text); font-size:13px; margin-bottom:8px;
+}
+.voice-tags { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
+.voice-tag-btn {
+  font-size:11px; padding:3px 10px; border-radius:12px; border:1px solid var(--border);
+  background:var(--card); color:var(--text); cursor:pointer; transition:all .2s;
+}
+.voice-tag-btn.active { background:var(--accent); color:#fff; border-color:var(--accent); }
+.tts-voices { max-height:220px; overflow-y:auto; display:flex; flex-direction:column; gap:6px; }
+.voice-item {
+  display:flex; align-items:center; gap:10px; padding:10px 12px;
+  border-radius:10px; background:var(--card); border:1px solid transparent;
+  cursor:pointer; transition:all .2s;
+}
+.voice-item:hover { border-color: var(--accent); }
+.voice-item.selected { border-color: var(--accent); background: rgba(0,200,100,0.06); }
+.voice-item .vi-avatar {
+  width:32px; height:32px; border-radius:50%; background:var(--border);
+  display:flex; align-items:center; justify-content:center; font-size:14px; flex-shrink:0;
+}
+.voice-item .vi-info { flex:1; min-width:0; }
+.voice-item .vi-name { font-weight:600; font-size:13px; }
+.voice-item .vi-meta { font-size:11px; color:var(--muted); }
+.voice-item .vi-actions { display:flex; gap:6px; flex-shrink:0; }
+.voice-item .vi-btn {
+  width:28px; height:28px; border-radius:50%; border:1px solid var(--border);
+  background:var(--bg); display:flex; align-items:center; justify-content:center;
+  cursor:pointer; font-size:13px; transition:all .2s;
+}
+.voice-item .vi-btn:hover { background:var(--accent); color:#fff; border-color:var(--accent); }
+.voice-item .vi-btn.faved { color:#ffd700; }
+
+/* TTS Script Preview */
+.tts-script-preview .script-line {
+  display:flex; gap:8px; padding:3px 0; border-bottom:1px solid var(--border);
+}
+.tts-script-preview .line-tag { font-size:10px; color:var(--accent); font-weight:700; min-width:50px; }
+
+/* Audio preview spinner */
+@keyframes spin { to { transform:rotate(360deg); } }
+.sring { display:inline-block; border:2px solid var(--border); border-top-color:var(--accent);
+  border-radius:50%; width:14px; height:14px; animation: spin .6s linear infinite; }
 </style>
 </head>
 <body>
@@ -701,7 +765,7 @@ main { padding: 24px 32px; max-width: 860px; }
           <div class="step-num" id="sn4">4</div>
           <div class="step-info">
             <div class="step-title">TTS 나레이션</div>
-            <div class="step-sub">edge-tts &middot; mp3 생성 &middot; 미리듣기</div>
+            <div class="step-sub">엔진 선택 &middot; 음성 미리듣기 &middot; mp3 생성</div>
           </div>
           <div class="step-badge" id="sb4">대기</div>
         </div>
@@ -1070,13 +1134,45 @@ function renderResult(d) {
       </div>
     </div>`;
 
-  // STEP 4 초기화
+  // STEP 4 초기화 — TTS 엔진 선택 패널
   document.getElementById('ttsSection').innerHTML = `
+    <div class="tts-engine-panel">
+      <div class="a-label" style="margin-bottom:10px">TTS 엔진 선택</div>
+      <div class="tts-engines" id="ttsEngines">로딩 중...</div>
+
+      <div class="a-label" style="margin:16px 0 8px">음성 캐릭터 및 미리듣기</div>
+      <div class="tts-voice-filters" id="voiceFilters" style="display:none">
+        <input type="text" id="voiceSearch" placeholder="음성 검색..." class="voice-search"
+          oninput="filterVoices()">
+        <div class="voice-tags" id="voiceTags"></div>
+      </div>
+      <div class="tts-voices" id="ttsVoices">
+        <div style="color:var(--muted);font-size:13px">엔진을 선택하세요</div>
+      </div>
+
+      <div class="tts-selected" id="ttsSelected" style="display:none">
+        <div style="display:flex;align-items:center;gap:10px;padding:12px;background:var(--card);border-radius:10px;border:1px solid var(--accent)">
+          <div style="width:36px;height:36px;border-radius:50%;background:var(--accent);display:flex;align-items:center;justify-content:center;font-size:18px">🎙</div>
+          <div style="flex:1">
+            <div style="font-weight:700;font-size:14px" id="selectedVoiceName">-</div>
+            <div style="font-size:12px;color:var(--muted)" id="selectedVoiceMeta">-</div>
+          </div>
+          <button class="btn-pill outline" onclick="ttsPreviewSelected()">미리듣기</button>
+        </div>
+      </div>
+    </div>
+
+    <div style="border-top:1px solid var(--border);margin:16px 0;padding-top:12px">
+      <div class="a-label" style="margin-bottom:8px">대본 미리보기</div>
+      <div class="tts-script-preview" id="ttsScriptPreview" style="max-height:120px;overflow-y:auto;font-size:13px;color:var(--muted);line-height:1.6;padding:8px;background:var(--bg);border-radius:8px"></div>
+    </div>
+
     <div class="tts-player" id="ttsPlayer">
-      <div class="tp-label">\ud83c\udfa7 \ub098\ub808\uc774\uc158 \ubbf8\ub9ac\ub4e3\uae30</div>
+      <div class="tp-label">🎧 나레이션 미리듣기</div>
       <audio controls preload="none" id="ttsAudio" style="width:100%;height:36px"></audio>
     </div>
-    <div class="empty" id="ttsHint"><div class="empty-icon">\ud83c\udf99\ufe0f</div>\ub300\ubcf8 \uc791\uc131 \ud6c4 TTS\ub97c \uc0dd\uc131\ud558\uc138\uc694</div>`;
+    <div class="empty" id="ttsHint" style="display:none"><div class="empty-icon">🎙️</div>엔진과 음성을 선택한 후 TTS를 생성하세요</div>`;
+  initTTSPanel();
 
   // STEP 5 초기화
   document.getElementById('renderSection').innerHTML =
@@ -1135,15 +1231,20 @@ async function genTTS() {
   const script = document.getElementById('scriptTA')?.value?.trim();
   if (!script||!currentVideoId) return;
   const btn=document.getElementById('btnTTS');
-  btn.disabled=true; btn.textContent='\ubcc0\ud658 \uc911...';
-  setStep(4,'active','\ubcc0\ud658 \uc911');
+  btn.disabled=true; btn.textContent='변환 중...';
+  setStep(4,'active','변환 중');
   try {
+    // 선택된 엔진/음성이 있으면 v2 API, 없으면 레거시
+    const engine = selectedEngine || 'edge-tts';
+    const voiceId = selectedVoice?.voice_id || '';
     const d = await fetch(`${API}/tts/convert`,{
       method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({
         video_id: currentVideoId, script, lang:'ko',
-        gender: document.getElementById('ttsGender').value,
-        rate: document.getElementById('ttsRate').value,
+        gender: document.getElementById('ttsGender')?.value || 'female',
+        rate: document.getElementById('ttsRate')?.value || '+25%',
+        engine: engine,
+        voice_id: voiceId,
       })
     }).then(r=>r.json());
 
@@ -1340,6 +1441,226 @@ function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').
 document.getElementById('urlInput').addEventListener('keydown',e=>{if(e.key==='Enter')runAnalyze()});
 checkServer();
 setInterval(checkServer,30000);
+
+// ═══════════════════════════════════════════════════════════
+// TTS 엔진 패널
+// ═══════════════════════════════════════════════════════════
+let ttsEngines = [];
+let ttsVoices = [];
+let ttsFavorites = [];
+let selectedEngine = 'edge-tts';
+let selectedVoice = null;
+let _previewAudio = null;
+
+const ENGINE_LABELS = {
+  'edge-tts':   { name:'Edge-TTS (기본)', desc:'무료 · Microsoft Neural Voice', icon:'🔊' },
+  'elevenlabs': { name:'ElevenLabs', desc:'고품질 다국어 TTS', icon:'🎤' },
+  'gemini':     { name:'Gemini TTS', desc:'Google AI 음성 합성', icon:'✨' },
+  'typecast':   { name:'Typecast', desc:'한국어 특화 AI 음성', icon:'🇰🇷' },
+};
+
+async function initTTSPanel() {
+  // 엔진 목록 로드
+  try {
+    const d = await fetch(`${API}/api/v1/tts/engines`).then(r=>r.json());
+    ttsEngines = d.engines || [];
+  } catch { ttsEngines = []; }
+
+  // 즐겨찾기 로드
+  try {
+    const f = await fetch(`${API}/api/v1/tts/favorites`).then(r=>r.json());
+    ttsFavorites = f.favorites || [];
+  } catch { ttsFavorites = []; }
+
+  renderEngineCards();
+
+  // 대본 미리보기
+  const script = document.getElementById('scriptTA')?.value?.trim() || '';
+  const preview = document.getElementById('ttsScriptPreview');
+  if (preview && script) {
+    const lines = script.split('\n').filter(l=>l.trim());
+    preview.innerHTML = lines.map((l,i) => {
+      const tag = l.startsWith('[나레이션]') ? '나레이션' : l.startsWith('[자막]') ? '자막' : '';
+      const text = l.replace(/^\[(나레이션|자막)\]\s*/, '');
+      return `<div class="script-line"><span class="line-tag">${tag}</span><span>${esc(text)}</span></div>`;
+    }).join('');
+  }
+
+  // 기본 엔진으로 음성 로드
+  await loadVoices('edge-tts');
+}
+
+function renderEngineCards() {
+  const el = document.getElementById('ttsEngines');
+  if (!el) return;
+  el.innerHTML = ttsEngines.map(e => {
+    const label = ENGINE_LABELS[e.engine] || { name:e.engine, desc:'', icon:'🔈' };
+    const active = e.engine === selectedEngine ? 'active' : '';
+    const tags = [];
+    if (!e.requires_api_key) tags.push('<span class="eng-tag">무료</span>');
+    else if (e.configured) tags.push('<span class="eng-tag">API 등록 완료</span>');
+    else tags.push('<span class="eng-tag warn">API 키 필요</span>');
+    return `<div class="tts-engine-card ${active}" onclick="selectEngine('${e.engine}')">
+      <div class="eng-name">${label.icon} ${label.name}</div>
+      <div class="eng-desc">${label.desc}</div>
+      <div class="eng-tags">${tags.join('')}</div>
+    </div>`;
+  }).join('');
+}
+
+async function selectEngine(engine) {
+  selectedEngine = engine;
+  selectedVoice = null;
+  document.getElementById('ttsSelected').style.display = 'none';
+  renderEngineCards();
+  await loadVoices(engine);
+}
+
+async function loadVoices(engine) {
+  const el = document.getElementById('ttsVoices');
+  el.innerHTML = '<div style="text-align:center;padding:20px"><span class="sring"></span> 음성 목록 로딩 중...</div>';
+
+  try {
+    const d = await fetch(`${API}/api/v1/tts/engines/${engine}/voices?language=ko`).then(r=>r.json());
+    ttsVoices = d.voices || [];
+  } catch(e) {
+    el.innerHTML = `<div style="color:#e55;font-size:13px;padding:12px">음성 목록 로드 실패: ${e.message}</div>`;
+    return;
+  }
+
+  if (!ttsVoices.length) {
+    const eng = ttsEngines.find(e=>e.engine===engine);
+    if (eng && eng.requires_api_key && !eng.configured) {
+      el.innerHTML = `<div style="padding:16px;text-align:center">
+        <div style="font-size:13px;color:var(--muted);margin-bottom:10px">API 키를 등록하면 음성 목록을 불러올 수 있습니다</div>
+        <button class="btn-pill outline" onclick="promptApiKey('${engine}')">🔑 API 키 등록</button>
+      </div>`;
+    } else {
+      el.innerHTML = '<div style="color:var(--muted);font-size:13px;padding:12px">사용 가능한 음성이 없습니다</div>';
+    }
+    return;
+  }
+
+  // 태그 필터 생성
+  const allTags = [...new Set(ttsVoices.flatMap(v=>v.tags))].filter(Boolean);
+  const filtersEl = document.getElementById('voiceFilters');
+  if (filtersEl) {
+    filtersEl.style.display = 'block';
+    document.getElementById('voiceTags').innerHTML = allTags.map(t =>
+      `<button class="voice-tag-btn" onclick="toggleVoiceTag(this,'${t}')">${t}</button>`
+    ).join('');
+  }
+
+  renderVoiceList(ttsVoices);
+}
+
+let activeVoiceTags = new Set();
+
+function toggleVoiceTag(btn, tag) {
+  if (activeVoiceTags.has(tag)) { activeVoiceTags.delete(tag); btn.classList.remove('active'); }
+  else { activeVoiceTags.add(tag); btn.classList.add('active'); }
+  filterVoices();
+}
+
+function filterVoices() {
+  const q = (document.getElementById('voiceSearch')?.value || '').toLowerCase();
+  let filtered = ttsVoices;
+  if (q) filtered = filtered.filter(v => v.name.toLowerCase().includes(q) || v.voice_id.toLowerCase().includes(q));
+  if (activeVoiceTags.size) filtered = filtered.filter(v => [...activeVoiceTags].every(t => v.tags.includes(t)));
+  renderVoiceList(filtered);
+}
+
+function renderVoiceList(voices) {
+  const el = document.getElementById('ttsVoices');
+  if (!voices.length) { el.innerHTML = '<div style="color:var(--muted);font-size:13px;padding:12px">필터 결과 없음</div>'; return; }
+
+  el.innerHTML = voices.map(v => {
+    const isSel = selectedVoice?.voice_id === v.voice_id;
+    const isFav = ttsFavorites.some(f => f.voice_id === v.voice_id && f.engine === v.engine);
+    const genderIcon = v.gender === 'female' ? '👩' : v.gender === 'male' ? '👨' : '🎙';
+    const tags = v.tags.slice(0,3).join(', ');
+    return `<div class="voice-item ${isSel?'selected':''}" onclick="selectVoice('${v.voice_id}')">
+      <div class="vi-avatar">${genderIcon}</div>
+      <div class="vi-info">
+        <div class="vi-name">${esc(v.name)}</div>
+        <div class="vi-meta">${tags}</div>
+      </div>
+      <div class="vi-actions">
+        <button class="vi-btn ${isFav?'faved':''}" onclick="event.stopPropagation();toggleFav('${v.voice_id}','${esc(v.name)}')" title="즐겨찾기">★</button>
+        <button class="vi-btn" onclick="event.stopPropagation();previewVoice('${v.voice_id}')" title="미리듣기">▶</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function selectVoice(voiceId) {
+  selectedVoice = ttsVoices.find(v=>v.voice_id===voiceId);
+  if (!selectedVoice) return;
+
+  // UI 업데이트
+  document.getElementById('ttsSelected').style.display = 'block';
+  document.getElementById('selectedVoiceName').textContent = selectedVoice.name;
+  document.getElementById('selectedVoiceMeta').textContent = `${selectedVoice.engine} · ${selectedVoice.gender} · ${selectedVoice.tags.join(', ')}`;
+
+  renderVoiceList(ttsVoices.filter(v => {
+    const q = (document.getElementById('voiceSearch')?.value||'').toLowerCase();
+    return !q || v.name.toLowerCase().includes(q) || v.voice_id.toLowerCase().includes(q);
+  }));
+
+  // TTS 버튼 활성화
+  const btn = document.getElementById('btnTTS');
+  if (btn && document.getElementById('scriptTA')?.value?.trim()) btn.disabled = false;
+}
+
+async function previewVoice(voiceId) {
+  if (_previewAudio) { _previewAudio.pause(); _previewAudio = null; }
+
+  const text = '안녕하세요. 이것은 음성 미리듣기입니다.';
+  try {
+    const resp = await fetch(`${API}/api/v1/tts/preview`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ engine: selectedEngine, voice_id: voiceId, text })
+    });
+    if (!resp.ok) throw new Error(await resp.text());
+    const blob = await resp.blob();
+    const url = URL.createObjectURL(blob);
+    _previewAudio = new Audio(url);
+    _previewAudio.play();
+  } catch(e) {
+    alert('미리듣기 실패: ' + e.message);
+  }
+}
+
+function ttsPreviewSelected() {
+  if (selectedVoice) previewVoice(selectedVoice.voice_id);
+}
+
+async function toggleFav(voiceId, voiceName) {
+  try {
+    const d = await fetch(`${API}/api/v1/tts/favorites`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ engine: selectedEngine, voice_id: voiceId, voice_name: voiceName })
+    }).then(r=>r.json());
+    ttsFavorites = d.favorites || [];
+    filterVoices();
+  } catch {}
+}
+
+async function promptApiKey(engine) {
+  const key = prompt(`${ENGINE_LABELS[engine]?.name || engine} API 키를 입력하세요:`);
+  if (!key) return;
+  try {
+    await fetch(`${API}/api/v1/tts/config`, {
+      method:'PUT', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ engine, api_key: key })
+    });
+    // 엔진 목록 재로드
+    const d = await fetch(`${API}/api/v1/tts/engines`).then(r=>r.json());
+    ttsEngines = d.engines || [];
+    renderEngineCards();
+    await loadVoices(engine);
+  } catch(e) { alert('API 키 등록 실패: '+e.message); }
+}
 </script>
 </body>
 </html>
