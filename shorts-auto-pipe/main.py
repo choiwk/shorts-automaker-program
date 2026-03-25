@@ -1051,9 +1051,12 @@ _job_results: dict = {}
 _job_progress: dict = {}  # job_id → {"step": 1, "label": "...", "total": 7}
 
 
-# ── /analyze ─────────────────────────────────────────────────
+# ═══════════════════════════════════════════════════════════════
+# STEP 1: /analyze — 저작권 판별만 (영상 정보 + 저작권)
+# ═══════════════════════════════════════════════════════════════
 @app.post("/analyze")
 async def analyze_video(req: AnalyzeRequest, bg: BackgroundTasks):
+    """STEP 1: 영상 정보 조회 + 저작권 판별만 수행"""
     if not YOUTUBE_API_KEY:
         raise HTTPException(500, ".env에 YOUTUBE_API_KEY가 없습니다")
     try:
@@ -1064,23 +1067,20 @@ async def analyze_video(req: AnalyzeRequest, bg: BackgroundTasks):
     job_id = str(uuid.uuid4())[:8]
 
     def _run():
-        def _progress(step, label):
-            _job_progress[job_id] = {"step": step, "label": label, "total": 7}
-
+        _job_progress[job_id] = {"step": 1, "label": "영상 정보 조회 중...", "total": 2}
         try:
             print(f"\n{'='*55}")
-            print(f"[ANALYZE v8] video_id={video_id}")
+            print(f"[STEP 1: 저작권 판별] video_id={video_id}")
             print(f"{'='*55}")
 
-            # STEP 1: 영상 정보
-            _progress(1, "영상 정보 조회 중...")
-            print("[STEP 1] 영상 정보 조회 중...")
+            # 영상 정보 조회
+            print("[1/2] 영상 정보 조회 중...")
             video_info = fetch_video_info(video_id)
             print(f"  → {video_info['title'][:50]}")
 
-            # STEP 2: 저작권 판별
-            _progress(2, "저작권 판별 중...")
-            print("[STEP 2] 저작권 판별 중...")
+            # 저작권 판별
+            _job_progress[job_id] = {"step": 2, "label": "저작권 판별 중...", "total": 2}
+            print("[2/2] 저작권 판별 중...")
             cr = check_copyright(
                 video_id      = video_id,
                 channel_title = video_info["channel_title"],
@@ -1092,66 +1092,11 @@ async def analyze_video(req: AnalyzeRequest, bg: BackgroundTasks):
             icon = {"SAFE":"✅","CAUTION":"⚠️","RISKY":"🔶","REJECT":"❌"}.get(cr.verdict,"?")
             print(f"  {icon} [{cr.verdict}] {cr.reason}")
 
-            _progress(3, "댓글 수집 중...")
-            # STEP 3: 댓글 수집
-            comment_data = {"comments": [], "status": "skipped", "reason": "댓글 수집 비활성화"}
-            if req.fetch_comments:
-                print("[STEP 3] 댓글 수집 중...")
-                comment_data = fetch_comments(video_id, req.max_comments)
-                print(f"  → {comment_data['reason']}")
-
-            _progress(4, "영상 다운로드 + 음성 분석 중...")
-            # STEP 4: 영상 다운로드 + 음성 분석 (Whisper)
-            transcription = {"status": "skip", "text": "", "language": ""}
-            dl = download_single_video(video_id)
-            if dl.status in ("ok", "skip") and dl.file_path:
-                print("[STEP 4] 음성 분석 중 (Whisper)...")
-                transcription = transcribe_audio(dl.file_path)
-                if transcription["status"] == "ok":
-                    lang = transcription.get("language", "?")
-                    preview = transcription["text"][:80]
-                    print(f"  → 언어: {lang} | {preview}...")
-                else:
-                    print(f"  → {transcription.get('error', '실패')}")
-            else:
-                print("[STEP 4] 음성 분석 건너뜀 (영상 미다운로드)")
-
-            _progress(5, "콘텐츠 분석 중...")
-            # STEP 5: 콘텐츠 분석 (음성 분석 결과 포함)
-            print("[STEP 5] 콘텐츠 분석 중...")
-            analysis = analyze_content(video_info, comment_data["comments"], transcription)
-            print("  → 분석 완료")
-
-            _progress(6, "원작자 추정 중...")
-            # STEP 6: 원작자 추정
-            print("[STEP 6] 원작자 추정 중...")
-            origin = find_original_creator(
-                video_id     = video_id,
-                title        = video_info["title"],
-                channel_id   = video_info["channel_id"],
-                published_at = video_info["published_at"],
-            )
-            icon_o = "🔍" if origin["has_earlier"] else "✅"
-            print(f"  {icon_o} {origin['reason']}")
-
-            _progress(7, "영상 텍스트 감지 중 (OCR)...")
-            # STEP 7: 텍스트 감지 (EasyOCR)
-            text_regions = []
-            if dl.status in ("ok", "skip") and dl.file_path:
-                print("[STEP 7] 영상 텍스트 감지 중 (OCR)...")
-                try:
-                    text_regions = detect_text_regions(dl.file_path, sample_count=3)
-                    print(f"  → {len(text_regions)}개 텍스트 영역 감지")
-                except Exception as e:
-                    print(f"  → 텍스트 감지 실패: {e}")
-            else:
-                print("[STEP 7] 텍스트 감지 건너뜀")
-
             result = {
-                "job_id":          job_id,
-                "video_id":        video_id,
-                "analyzed_at":     datetime.now().isoformat(),
-                "video_info":      video_info,
+                "job_id":     job_id,
+                "video_id":   video_id,
+                "analyzed_at": datetime.now().isoformat(),
+                "video_info": video_info,
                 "copyright": {
                     "verdict":          cr.verdict,
                     "reason":           cr.reason,
@@ -1162,31 +1107,27 @@ async def analyze_video(req: AnalyzeRequest, bg: BackgroundTasks):
                     "reupload_signals": cr.reupload_signals,
                     "original_hints":   cr.original_hints,
                 },
-                "origin_check":    origin,
-                "transcription":   transcription,
-                "text_regions":    text_regions,
-                "comment_status":  comment_data["status"],
-                "comment_reason":  comment_data["reason"],
-                "comments":        comment_data["comments"],
-                "analysis":        analysis,
-                "script":          "",
-                "tts_result":      None,
-                "download":        None,
+                # 아래 필드는 후속 단계에서 채워짐
+                "origin_check":   None,
+                "transcription":  None,
+                "text_regions":   [],
+                "comment_status": "pending",
+                "comments":       [],
+                "analysis":       None,
+                "script":         "",
+                "tts_result":     None,
+                "download":       None,
+                "selected_voice": None,
             }
-
-            print(f"\n[ANALYZE DONE] {video_id}")
+            print(f"[STEP 1 완료] 저작권={cr.verdict}")
 
         except Exception as e:
-            print(f"\n[ANALYZE ERROR] {e}")
+            print(f"[STEP 1 오류] {e}")
             traceback.print_exc()
-            result = {
-                "job_id":   job_id,
-                "video_id": video_id,
-                "error":    str(e),
-                "status":   "failed",
-            }
+            result = {"job_id": job_id, "video_id": video_id, "error": str(e), "status": "failed"}
 
         _job_results[job_id] = result
+        _job_progress.pop(job_id, None)
         (RESULTS_DIR / f"{job_id}.json").write_text(
             json.dumps(result, ensure_ascii=False, indent=2)
         )
@@ -1194,6 +1135,108 @@ async def analyze_video(req: AnalyzeRequest, bg: BackgroundTasks):
     bg.add_task(_run)
     return {"job_id": job_id, "video_id": video_id,
             "message": f"GET /analyze/status?job_id={job_id} 로 결과 확인"}
+
+
+# ═══════════════════════════════════════════════════════════════
+# STEP 2: /analyze/content — 콘텐츠 분석 (댓글, 음성분석, 원작자)
+# ═══════════════════════════════════════════════════════════════
+class ContentAnalyzeRequest(BaseModel):
+    job_id:         str
+    fetch_comments: bool = True
+    max_comments:   int  = 20
+
+_content_progress: dict = {}
+
+@app.post("/analyze/content")
+async def analyze_content_step(req: ContentAnalyzeRequest, bg: BackgroundTasks):
+    """STEP 2: 댓글 수집 + 음성 분석 + 콘텐츠 분석 + 원작자 추정"""
+    # 기존 STEP 1 결과 로드
+    result = _job_results.get(req.job_id)
+    if not result:
+        path = RESULTS_DIR / f"{req.job_id}.json"
+        if path.exists():
+            result = json.loads(path.read_text())
+        else:
+            raise HTTPException(404, "STEP 1 결과를 찾을 수 없습니다")
+
+    video_id = result["video_id"]
+    video_info = result["video_info"]
+
+    def _run():
+        try:
+            print(f"\n{'='*55}")
+            print(f"[STEP 2: 콘텐츠 분석] video_id={video_id}")
+            print(f"{'='*55}")
+
+            # 1. 댓글 수집
+            _content_progress[req.job_id] = {"step": 1, "label": "댓글 수집 중...", "total": 4}
+            comment_data = {"comments": [], "status": "skipped", "reason": "비활성화"}
+            if req.fetch_comments:
+                print("[1/4] 댓글 수집 중...")
+                comment_data = fetch_comments(video_id, req.max_comments)
+                print(f"  → {comment_data['reason']}")
+
+            # 2. 영상 다운로드 + 음성 분석
+            _content_progress[req.job_id] = {"step": 2, "label": "음성 분석 중 (Whisper)...", "total": 4}
+            print("[2/4] 음성 분석 중 (Whisper)...")
+            transcription = {"status": "skip", "text": "", "language": ""}
+            dl = download_single_video(video_id)
+            if dl.status in ("ok", "skip") and dl.file_path:
+                transcription = transcribe_audio(dl.file_path)
+                if transcription["status"] == "ok":
+                    print(f"  → 언어: {transcription.get('language','?')} | {transcription['text'][:60]}...")
+                else:
+                    print(f"  → {transcription.get('error', '실패')}")
+
+            # 3. 콘텐츠 분석
+            _content_progress[req.job_id] = {"step": 3, "label": "콘텐츠 분석 중...", "total": 4}
+            print("[3/4] 콘텐츠 분석 중...")
+            analysis = analyze_content(video_info, comment_data["comments"], transcription)
+            print("  → 분석 완료")
+
+            # 4. 원작자 추정
+            _content_progress[req.job_id] = {"step": 4, "label": "원작자 추정 중...", "total": 4}
+            print("[4/4] 원작자 추정 중...")
+            origin = find_original_creator(
+                video_id=video_id, title=video_info["title"],
+                channel_id=video_info["channel_id"], published_at=video_info["published_at"],
+            )
+            print(f"  → {origin['reason']}")
+
+            # 결과를 기존 job에 병합
+            result["origin_check"]   = origin
+            result["transcription"]  = transcription
+            result["comment_status"] = comment_data["status"]
+            result["comment_reason"] = comment_data["reason"]
+            result["comments"]       = comment_data["comments"]
+            result["analysis"]       = analysis
+            result["download"]       = {"status": dl.status, "file_path": dl.file_path, "file_size": dl.file_size}
+
+            print(f"[STEP 2 완료]")
+
+        except Exception as e:
+            print(f"[STEP 2 오류] {e}")
+            traceback.print_exc()
+            result["content_error"] = str(e)
+
+        _job_results[req.job_id] = result
+        _content_progress.pop(req.job_id, None)
+        (RESULTS_DIR / f"{req.job_id}.json").write_text(
+            json.dumps(result, ensure_ascii=False, indent=2)
+        )
+
+    bg.add_task(_run)
+    return {"status": "started", "job_id": req.job_id}
+
+@app.get("/analyze/content/status")
+async def content_status(job_id: str = Query(...)):
+    prog = _content_progress.get(job_id)
+    if prog:
+        return {"status": "running", "progress": prog}
+    result = _job_results.get(job_id)
+    if result and result.get("analysis"):
+        return {"status": "done"}
+    return {"status": "pending"}
 
 
 # ── /analyze/status ───────────────────────────────────────────
@@ -1700,6 +1743,8 @@ class RenderRequest(BaseModel):
     video_id:      str
     subtitle_blur: bool = False
     remove_text:   bool = False
+    voice_id:      str  = "ko-KR-InJoonNeural"   # 선택된 음성
+    tts_rate:      str  = "+25%"                  # TTS 배속
 
 @app.post("/render")
 async def api_render(req: RenderRequest, bg: BackgroundTasks):
@@ -1733,9 +1778,23 @@ async def api_render(req: RenderRequest, bg: BackgroundTasks):
                 channel = vi.get("channel_title", "")
                 script = data.get("script", "")
 
-            # 3. TTS 오디오 경로
+            # 3. TTS 나레이션 생성 (선택된 음성으로)
             audio_path = str(MP3_OUTPUT_DIR / f"{req.video_id}.mp3")
-            if not os.path.exists(audio_path):
+            if script:
+                print(f"[RENDER] TTS 생성: voice={req.voice_id}, rate={req.tts_rate}")
+                progress_file_tts = str((PROGRESS_DIR / f"{render_id}_tts.json").resolve())
+                try:
+                    import edge_tts, asyncio
+                    async def _gen_tts():
+                        comm = edge_tts.Communicate(script, req.voice_id, rate=req.tts_rate)
+                        MP3_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+                        await comm.save(audio_path)
+                    asyncio.run(_gen_tts())
+                    print(f"[RENDER] TTS 완료: {audio_path}")
+                except Exception as e:
+                    print(f"[RENDER] TTS 실패: {e}")
+                    audio_path = ""
+            elif not os.path.exists(audio_path):
                 audio_path = ""
 
             # 3.5. 텍스트 제거 (옵션)

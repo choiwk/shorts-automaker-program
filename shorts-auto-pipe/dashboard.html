@@ -1081,11 +1081,69 @@ function renderResult(d) {
 }
 
 // ── STEP 2: 콘텐츠 분석 표시 ─────────────────────────────
-function showAnalysis() {
+async function showAnalysis() {
   if (!currentData) return;
   const d = currentData;
-  const vi = d.video_info, an = d.analysis, cmt = d.comments||[];
+  const vi = d.video_info;
 
+  // 이미 분석 완료된 경우 바로 표시
+  if (d.analysis) { displayAnalysisResult(d); return; }
+
+  // STEP 2: /analyze/content API 호출
+  setStep(2,'active','분석 중');
+  document.getElementById('analysisResult').innerHTML = `
+    <div style="text-align:center;padding:30px">
+      <span class="sring" style="width:24px;height:24px"></span>
+      <div style="font-size:13px;color:var(--muted);margin-top:12px">콘텐츠 분석 중...</div>
+    </div>`;
+
+  try {
+    await fetch(`${API}/analyze/content`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        job_id: currentJobId,
+        fetch_comments: document.getElementById('fetchComments').checked,
+        max_comments: parseInt(document.getElementById('maxComments').value),
+      })
+    });
+
+    // 진행 상황 폴링
+    const pollContent = async () => {
+      try {
+        const st = await fetch(`${API}/analyze/content/status?job_id=${currentJobId}`).then(r=>r.json());
+        if (st.status === 'done') {
+          // 최신 데이터 로드
+          const fresh = await fetch(`${API}/analyze/status?job_id=${currentJobId}`).then(r=>r.json());
+          currentData = fresh;
+          displayAnalysisResult(fresh);
+        } else {
+          if (st.progress) {
+            const p = st.progress;
+            const pct = Math.round((p.step / p.total) * 100);
+            document.getElementById('analysisResult').innerHTML = `
+              <div style="text-align:center;padding:24px">
+                <span class="sring" style="width:24px;height:24px"></span>
+                <div style="font-size:14px;font-weight:600;color:var(--text);margin-top:12px">${p.label}</div>
+                <div style="width:60%;margin:12px auto;height:4px;background:var(--border);border-radius:2px;overflow:hidden">
+                  <div style="width:${pct}%;height:100%;background:var(--accent);border-radius:2px;transition:width .5s"></div>
+                </div>
+                <div style="font-size:12px;color:var(--muted)">${p.step}/${p.total} (${pct}%)</div>
+              </div>`;
+          }
+          setTimeout(pollContent, 1200);
+        }
+      } catch { setTimeout(pollContent, 2000); }
+    };
+    setTimeout(pollContent, 1500);
+  } catch(e) {
+    document.getElementById('analysisResult').innerHTML =
+      `<div class="empty"><div class="empty-icon">❌</div>분석 실패: ${esc(e.message)}</div>`;
+    setStep(2,'error','오류');
+  }
+}
+
+function displayAnalysisResult(d) {
+  const vi = d.video_info, an = d.analysis || {}, cmt = d.comments||[];
   setStep(2,'done','완료'); openStep(2);
   const topCmt = cmt.slice(0,5);
   const transHTML = d.transcription && d.transcription.status === 'ok' ? `
@@ -1371,7 +1429,14 @@ async function startRender() {
   try {
     const d = await fetch(`${API}/render`, {
       method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({ job_id: currentJobId, video_id: currentVideoId, subtitle_blur: document.getElementById('subtitleBlur').checked, remove_text: document.getElementById('removeText').checked }),
+      body: JSON.stringify({
+        job_id: currentJobId,
+        video_id: currentVideoId,
+        subtitle_blur: document.getElementById('subtitleBlur').checked,
+        remove_text: document.getElementById('removeText')?.checked || false,
+        voice_id: window._selectedVoiceId || 'ko-KR-InJoonNeural',
+        tts_rate: document.getElementById('ttsRate')?.value || '+25%',
+      }),
     }).then(r => r.json());
     currentRenderId = d.render_id;
     pollRender();
@@ -1619,6 +1684,10 @@ function renderVoiceList(voices) {
 function selectVoice(voiceId) {
   selectedVoice = ttsVoices.find(v=>v.voice_id===voiceId);
   if (!selectedVoice) return;
+
+  // 전역 변수에 저장 — 렌더링 시 사용
+  window._selectedVoiceId = voiceId;
+  console.log('[TTS] 음성 선택:', voiceId, selectedVoice.name);
 
   // UI 업데이트
   document.getElementById('ttsSelected').style.display = 'block';
