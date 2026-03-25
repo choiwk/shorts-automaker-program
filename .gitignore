@@ -20,6 +20,9 @@ Thumbs.db
 .idea/
 .vscode/
 
+# Claude Code local settings (contains user-specific paths)
+.claude/settings.local.json
+
 # Remotion artifacts
 public/videos/
 public/mp3/
@@ -27,3 +30,8 @@ public/mp3/
 # Temp files
 *.tmp
 tmp/
+
+# Runtime data
+shorts-auto-pipe/app/storage/
+shorts-auto-pipe/tts_favorites.json
+shorts-auto-pipe/dashboard_backup.html
