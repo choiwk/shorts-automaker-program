@@ -1469,10 +1469,63 @@ def _get_video_duration(video_path: str) -> float:
     except Exception:
         return 30.0
 
+def _hex_to_rgb(hex_str: str) -> tuple:
+    """#RRGGBB → (R, G, B)"""
+    hex_str = hex_str.lstrip("#")
+    if len(hex_str) == 6:
+        return tuple(int(hex_str[i:i+2], 16) for i in (0, 2, 4))
+    return (255, 255, 255)
+
+# 상단 제목 프리셋
+TITLE_PRESETS = {
+    "shorts-bold": {
+        "name": "Shorts Bold (노란/흰)",
+        "bg_color": "#000000", "bg_opacity": 100,
+        "height": 280, "padding_top": 50, "padding_bottom": 30,
+        "font_size_l1": 64, "font_size_l2": 58,
+        "font_weight": "bold",
+        "color_l1": "#FFE600", "color_l2": "#FFFFFF",
+        "align": "center", "letter_spacing": -1,
+        "line_height": 80,
+        "shadow": True, "shadow_offset": 2, "shadow_color": "#000000",
+        "stroke": False, "stroke_width": 0, "stroke_color": "#000000",
+    },
+    "hook-classic": {
+        "name": "Hook Headline Classic",
+        "bg_color": "#1a1a2e", "bg_opacity": 95,
+        "height": 280, "padding_top": 45, "padding_bottom": 30,
+        "font_size_l1": 60, "font_size_l2": 54,
+        "font_weight": "bold",
+        "color_l1": "#FF6B6B", "color_l2": "#EEEEEE",
+        "align": "center", "letter_spacing": 0,
+        "line_height": 78,
+        "shadow": True, "shadow_offset": 3, "shadow_color": "#000000",
+        "stroke": False, "stroke_width": 0, "stroke_color": "#000000",
+    },
+    "drama-hook": {
+        "name": "Drama Hook Style",
+        "bg_color": "#0d0d0d", "bg_opacity": 100,
+        "height": 300, "padding_top": 55, "padding_bottom": 35,
+        "font_size_l1": 68, "font_size_l2": 52,
+        "font_weight": "bold",
+        "color_l1": "#00E5FF", "color_l2": "#FFFFFF",
+        "align": "center", "letter_spacing": -2,
+        "line_height": 82,
+        "shadow": True, "shadow_offset": 3, "shadow_color": "#003344",
+        "stroke": True, "stroke_width": 2, "stroke_color": "#001122",
+    },
+}
+
 def _generate_title_image(title: str, width: int = 1080, height: int = 280,
-                            output_path: str = "/tmp/title_bar.png"):
-    """Pillow로 제목 바 이미지 생성 (1행 노란색, 2행+ 흰색)"""
-    img = Image.new("RGBA", (width, height), (0, 0, 0, 255))
+                            output_path: str = "/tmp/title_bar.png",
+                            style: dict = None):
+    """Pillow로 제목 바 이미지 생성 — 스타일 커스터마이징 지원"""
+    s = {**TITLE_PRESETS["shorts-bold"], **(style or {})}
+
+    bar_height = s.get("height", height)
+    bg_rgb = _hex_to_rgb(s.get("bg_color", "#000000"))
+    bg_alpha = int(s.get("bg_opacity", 100) * 255 / 100)
+    img = Image.new("RGBA", (width, bar_height), (*bg_rgb, bg_alpha))
     draw = ImageDraw.Draw(img)
 
     # 한글 폰트
@@ -1487,25 +1540,55 @@ def _generate_title_image(title: str, width: int = 1080, height: int = 280,
             font_path = fp
             break
 
+    fs1 = s.get("font_size_l1", 64)
+    fs2 = s.get("font_size_l2", 58)
     try:
-        font_l1 = ImageFont.truetype(font_path, 64) if font_path else ImageFont.load_default()
-        font_l2 = ImageFont.truetype(font_path, 58) if font_path else ImageFont.load_default()
+        font_l1 = ImageFont.truetype(font_path, fs1) if font_path else ImageFont.load_default()
+        font_l2 = ImageFont.truetype(font_path, fs2) if font_path else ImageFont.load_default()
     except Exception:
         font_l1 = ImageFont.load_default()
         font_l2 = ImageFont.load_default()
 
+    color_l1 = _hex_to_rgb(s.get("color_l1", "#FFE600"))
+    color_l2 = _hex_to_rgb(s.get("color_l2", "#FFFFFF"))
+    shadow = s.get("shadow", True)
+    shadow_off = s.get("shadow_offset", 2)
+    shadow_rgb = _hex_to_rgb(s.get("shadow_color", "#000000"))
+    stroke = s.get("stroke", False)
+    stroke_w = s.get("stroke_width", 0) if stroke else 0
+    stroke_rgb = _hex_to_rgb(s.get("stroke_color", "#000000"))
+    align = s.get("align", "center")
+    line_h = s.get("line_height", 80)
+
     lines = title.split("\n") if title else [""]
-    y_offset = 70
-    for i, line in enumerate(lines[:2]):
+    y_offset = s.get("padding_top", 50)
+
+    for i, line in enumerate(lines[:3]):
         font = font_l1 if i == 0 else font_l2
-        color = (255, 230, 0) if i == 0 else (255, 255, 255)  # 노란/흰
+        color = color_l1 if i == 0 else color_l2
         bbox = draw.textbbox((0, 0), line, font=font)
         tw = bbox[2] - bbox[0]
-        x = (width - tw) // 2
-        # 텍스트 그림자
-        draw.text((x+2, y_offset+2), line, font=font, fill=(0, 0, 0))
+
+        if align == "center":
+            x = (width - tw) // 2
+        elif align == "left":
+            x = 40
+        else:
+            x = width - tw - 40
+
+        # 그림자
+        if shadow and shadow_off > 0:
+            draw.text((x + shadow_off, y_offset + shadow_off), line, font=font, fill=shadow_rgb)
+
+        # 외곽선 (stroke)
+        if stroke_w > 0:
+            for dx in range(-stroke_w, stroke_w + 1):
+                for dy in range(-stroke_w, stroke_w + 1):
+                    if dx != 0 or dy != 0:
+                        draw.text((x + dx, y_offset + dy), line, font=font, fill=stroke_rgb)
+
         draw.text((x, y_offset), line, font=font, fill=color)
-        y_offset += 80
+        y_offset += line_h
 
     img.save(output_path)
     return output_path
@@ -1546,7 +1629,8 @@ def ffmpeg_render_shorts(video_path: str, audio_path: str, output_path: str,
                           title: str = "", channel: str = "",
                           subtitle_blur: bool = False,
                           progress_file: str = "",
-                          timeout: int = 300) -> dict:
+                          timeout: int = 300,
+                          title_style: dict = None) -> dict:
     """
     FFmpeg + Pillow로 YouTube Shorts 영상 생성
     - 1080x1920 세로 캔버스
@@ -1562,7 +1646,7 @@ def ffmpeg_render_shorts(video_path: str, audio_path: str, output_path: str,
 
     # 1. 제목/하단 이미지 생성 (Pillow)
     tmp_dir = tempfile.mkdtemp(prefix="shorts_render_")
-    title_img = _generate_title_image(title, output_path=f"{tmp_dir}/title.png")
+    title_img = _generate_title_image(title, output_path=f"{tmp_dir}/title.png", style=title_style)
     bottom_img = _generate_bottom_bar(channel, output_path=f"{tmp_dir}/bottom.png")
 
     _write_progress(progress_file, "렌더링", 5)
@@ -1749,8 +1833,10 @@ class RenderRequest(BaseModel):
     video_id:      str
     subtitle_blur: bool = False
     remove_text:   bool = False
-    voice_id:      str  = "ko-KR-InJoonNeural"   # 선택된 음성
-    tts_rate:      str  = "+25%"                  # TTS 배속
+    voice_id:      str  = "ko-KR-InJoonNeural"
+    tts_rate:      str  = "+25%"
+    top_title:     str  = ""                      # 상단 훅 제목
+    title_style:   dict = {}                      # 제목 스타일 (프리셋 or 커스텀)
 
 @app.post("/render")
 async def api_render(req: RenderRequest, bg: BackgroundTasks):
@@ -1825,14 +1911,17 @@ async def api_render(req: RenderRequest, bg: BackgroundTasks):
             progress_file = str((PROGRESS_DIR / f"{render_id}.json").resolve())
             out_path = str(RENDERED_DIR / f"{req.video_id}_shorts.mp4")
 
+            # 상단 제목: top_title이 있으면 사용, 없으면 기존 title 사용
+            render_title = req.top_title or title
             result = ffmpeg_render_shorts(
                 video_path=render_video,
                 audio_path=audio_path,
                 output_path=out_path,
-                title=title,
+                title=render_title,
                 channel=channel,
                 subtitle_blur=req.subtitle_blur,
                 progress_file=progress_file,
+                title_style=req.title_style or {},
             )
 
             if result["status"] == "ok":
@@ -1925,6 +2014,79 @@ async def get_golden_channels():
         "handles":     _golden_channels.get("handles", []),
         "channel_ids": _golden_channels.get("channel_ids", []),
     }
+
+
+# ── /title/presets ──────────────────────────────────────────
+@app.get("/title/presets")
+async def get_title_presets():
+    """상단 제목 스타일 프리셋 목록"""
+    return {"presets": {k: {**v, "id": k} for k, v in TITLE_PRESETS.items()}}
+
+class TitlePreviewRequest(BaseModel):
+    text:  str = "첫 번째 줄 제목\n두 번째 줄 제목"
+    style: dict = {}
+
+@app.post("/title/preview")
+async def title_preview(req: TitlePreviewRequest):
+    """제목 이미지 미리보기 생성 → base64 PNG 반환"""
+    import base64
+    tmp = tempfile.mktemp(suffix=".png")
+    _generate_title_image(req.text, output_path=tmp, style=req.style)
+    with open(tmp, "rb") as f:
+        b64 = base64.b64encode(f.read()).decode()
+    os.remove(tmp)
+    return {"image": f"data:image/png;base64,{b64}"}
+
+class TitleSuggestRequest(BaseModel):
+    job_id: str
+    mode:   str = "hook"  # hook | summary | emotional | twist
+
+@app.post("/title/suggest")
+async def title_suggest(req: TitleSuggestRequest):
+    """분석 결과 기반 상단 제목 자동 추천"""
+    result = _job_results.get(req.job_id)
+    if not result:
+        path = RESULTS_DIR / f"{req.job_id}.json"
+        if path.exists():
+            result = json.loads(path.read_text())
+    if not result:
+        raise HTTPException(404, "분석 결과를 찾을 수 없습니다")
+
+    vi = result.get("video_info", {})
+    title = vi.get("title", "")
+    trans = result.get("transcription", {})
+    trans_text = trans.get("text", "")[:200] if trans else ""
+    script = result.get("script", "")[:200]
+
+    suggestions = []
+    # 기본: 원본 제목에서 훅 생성
+    words = title.split()
+    if len(title) > 20:
+        mid = len(title) // 2
+        # 자연스러운 줄바꿈 위치 찾기
+        break_pos = title.rfind(" ", 0, mid + 5)
+        if break_pos < 5:
+            break_pos = mid
+        l1 = title[:break_pos].strip()
+        l2 = title[break_pos:].strip()
+        suggestions.append({"text": f"{l1}\n{l2}", "mode": "summary", "label": "제목 분할"})
+    else:
+        suggestions.append({"text": title, "mode": "summary", "label": "원본 제목"})
+
+    # 호기심 유발 훅
+    if trans_text:
+        hook = trans_text[:30].strip()
+        if hook:
+            suggestions.append({"text": f"이거 실화임?\n{hook}...", "mode": "hook", "label": "호기심 훅"})
+    if script:
+        first_line = script.split(".")[0][:25].strip()
+        if first_line:
+            suggestions.append({"text": f"충격적인 순간\n{first_line}", "mode": "emotional", "label": "감정 훅"})
+
+    # 반전 훅
+    suggestions.append({"text": f"아무도 몰랐던 사실\n{title[:20]}의 진실", "mode": "twist", "label": "반전 훅"})
+
+    return {"suggestions": suggestions}
 
 
 # ── /health ──────────────────────────────────────────────────

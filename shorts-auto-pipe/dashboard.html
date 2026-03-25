@@ -1247,10 +1247,102 @@ function goToTTSStep() {
   setStep(3,'done','완료');
   setStep(4,'active','음성 선택'); openStep(4);
 
-  // TTS 엔진 선택 패널 초기화
+  // 상단 제목 편집 + TTS 엔진 선택 패널
   const d = currentData;
   const an = d?.analysis || {};
+  const viTitle = d?.video_info?.title || '';
+  // 기본 제목: 영상 제목을 2줄로 분할
+  const defaultTitle = viTitle.length > 18
+    ? viTitle.slice(0, Math.min(viTitle.lastIndexOf(' ', 18) > 3 ? viTitle.lastIndexOf(' ', 18) : 18, 25)) + '\n' + viTitle.slice(Math.min(viTitle.lastIndexOf(' ', 18) > 3 ? viTitle.lastIndexOf(' ', 18) : 18, 25)).trim()
+    : viTitle;
+
   document.getElementById('ttsSection').innerHTML = `
+    <!-- ═══ 상단 제목 (훅 타이틀) 편집기 ═══ -->
+    <div style="margin-bottom:20px;padding:20px;background:var(--card);border-radius:14px;border:1px solid var(--border)">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
+        <div style="display:flex;align-items:center;gap:8px">
+          <span style="font-size:20px">🎬</span>
+          <span style="font-size:15px;font-weight:700;color:var(--text)">상단 훅 타이틀</span>
+        </div>
+        <button class="btn-pill outline" onclick="suggestTitles()" style="font-size:12px;padding:5px 12px">✨ AI 추천</button>
+      </div>
+
+      <!-- 실시간 미리보기 캔버스 -->
+      <div style="position:relative;width:100%;max-width:360px;margin:0 auto 14px;aspect-ratio:9/4;background:#000;border-radius:10px;overflow:hidden" id="titlePreviewBox">
+        <img id="titlePreviewImg" style="width:100%;height:100%;object-fit:contain" src="" alt="미리보기">
+        <div style="position:absolute;bottom:4px;right:6px;font-size:9px;color:rgba(255,255,255,.4)">1080×280 미리보기</div>
+      </div>
+
+      <!-- 1행 / 2행 입력 -->
+      <div style="display:flex;gap:8px;margin-bottom:10px">
+        <div style="flex:1">
+          <label style="font-size:11px;font-weight:600;color:var(--muted);display:block;margin-bottom:4px">1행 (강조)</label>
+          <input type="text" id="titleLine1" placeholder="첫 번째 줄 (노란색)"
+            value="" oninput="updateTitlePreview()"
+            style="width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);font-size:14px;font-weight:700;box-sizing:border-box">
+        </div>
+        <div style="flex:1">
+          <label style="font-size:11px;font-weight:600;color:var(--muted);display:block;margin-bottom:4px">2행 (보조)</label>
+          <input type="text" id="titleLine2" placeholder="두 번째 줄 (흰색)"
+            value="" oninput="updateTitlePreview()"
+            style="width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);font-size:14px;box-sizing:border-box">
+        </div>
+      </div>
+
+      <!-- 프리셋 선택 -->
+      <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap" id="titlePresets">로딩 중...</div>
+
+      <!-- 스타일 상세 설정 (접이식) -->
+      <details style="margin-top:8px">
+        <summary style="font-size:12px;font-weight:600;color:var(--accent);cursor:pointer">⚙️ 스타일 상세 설정</summary>
+        <div style="margin-top:10px;display:grid;grid-template-columns:1fr 1fr;gap:8px">
+          <div>
+            <label style="font-size:11px;color:var(--muted)">1행 색상</label>
+            <input type="color" id="tsColorL1" value="#FFE600" onchange="updateTitlePreview()" style="width:100%;height:32px;border:none;border-radius:6px;cursor:pointer">
+          </div>
+          <div>
+            <label style="font-size:11px;color:var(--muted)">2행 색상</label>
+            <input type="color" id="tsColorL2" value="#FFFFFF" onchange="updateTitlePreview()" style="width:100%;height:32px;border:none;border-radius:6px;cursor:pointer">
+          </div>
+          <div>
+            <label style="font-size:11px;color:var(--muted)">배경 색상</label>
+            <input type="color" id="tsBgColor" value="#000000" onchange="updateTitlePreview()" style="width:100%;height:32px;border:none;border-radius:6px;cursor:pointer">
+          </div>
+          <div>
+            <label style="font-size:11px;color:var(--muted)">배경 투명도</label>
+            <input type="range" id="tsBgOpacity" min="0" max="100" value="100" oninput="updateTitlePreview()" style="width:100%">
+          </div>
+          <div>
+            <label style="font-size:11px;color:var(--muted)">1행 글자 크기</label>
+            <input type="range" id="tsFontSize1" min="36" max="80" value="64" oninput="updateTitlePreview()" style="width:100%">
+          </div>
+          <div>
+            <label style="font-size:11px;color:var(--muted)">2행 글자 크기</label>
+            <input type="range" id="tsFontSize2" min="30" max="72" value="58" oninput="updateTitlePreview()" style="width:100%">
+          </div>
+          <div>
+            <label style="font-size:11px;color:var(--muted)">바 높이</label>
+            <input type="range" id="tsHeight" min="200" max="400" value="280" oninput="updateTitlePreview()" style="width:100%">
+          </div>
+          <div>
+            <label style="font-size:11px;color:var(--muted)">줄 간격</label>
+            <input type="range" id="tsLineH" min="60" max="100" value="80" oninput="updateTitlePreview()" style="width:100%">
+          </div>
+          <div style="grid-column:span 2">
+            <label style="font-size:11px;color:var(--muted)">그림자</label>
+            <div style="display:flex;gap:8px;align-items:center">
+              <label class="toggle"><input type="checkbox" id="tsShadow" checked onchange="updateTitlePreview()"><div class="toggle-track"></div><div class="toggle-thumb"></div></label>
+              <label class="toggle" style="margin-left:16px"><span style="font-size:11px;color:var(--muted);margin-right:4px">외곽선</span><input type="checkbox" id="tsStroke" onchange="updateTitlePreview()"><div class="toggle-track"></div><div class="toggle-thumb"></div></label>
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <!-- AI 추천 결과 -->
+      <div id="titleSuggestions" style="display:none;margin-top:10px"></div>
+    </div>
+
+    <!-- ═══ TTS 엔진 선택 ═══ -->
     <div class="tts-engine-panel">
       <div class="a-label" style="margin-bottom:10px">TTS 엔진 선택</div>
       <div class="tts-engines" id="ttsEngines">로딩 중...</div>
@@ -1296,10 +1388,142 @@ function goToTTSStep() {
     </div>
     <div class="empty" id="ttsHint" style="display:none"><div class="empty-icon">🎙️</div>엔진과 음성을 선택한 후 TTS를 생성하세요</div>`;
   initTTSPanel();
+  initTitleEditor();
 
   // STEP 5 잠금
   document.getElementById('renderSection').innerHTML =
     '<div class="empty"><div class="empty-icon">🎬</div>TTS 완료 후 렌더링 버튼이 활성화됩니다</div>';
+}
+
+// ── 상단 제목 편집기 ────────────────────────────────────────
+let _titlePresets = {};
+let _currentTitlePreset = 'shorts-bold';
+let _titlePreviewTimer = null;
+
+async function initTitleEditor() {
+  // 프리셋 로드
+  try {
+    const d = await fetch(`${API}/title/presets`).then(r=>r.json());
+    _titlePresets = d.presets || {};
+    const el = document.getElementById('titlePresets');
+    if (el) {
+      el.innerHTML = Object.entries(_titlePresets).map(([id, p]) => {
+        const sel = id === _currentTitlePreset;
+        return `<button onclick="applyTitlePreset('${id}')" style="padding:6px 14px;border-radius:8px;border:1.5px solid ${sel?'var(--accent)':'var(--border)'};background:${sel?'rgba(0,122,255,.1)':'var(--bg)'};color:${sel?'var(--accent)':'var(--text)'};font-size:12px;font-weight:${sel?'700':'500'};cursor:pointer;transition:all .2s">${p.name}</button>`;
+      }).join('');
+    }
+  } catch(e) { console.error('프리셋 로드 실패:', e); }
+
+  // 기본 제목 세팅
+  const viTitle = currentData?.video_info?.title || '';
+  if (viTitle && !document.getElementById('titleLine1')?.value) {
+    if (viTitle.length > 18) {
+      const bp = viTitle.lastIndexOf(' ', 20);
+      const mid = bp > 3 ? bp : Math.min(18, viTitle.length);
+      document.getElementById('titleLine1').value = viTitle.slice(0, mid).trim();
+      document.getElementById('titleLine2').value = viTitle.slice(mid).trim();
+    } else {
+      document.getElementById('titleLine1').value = viTitle;
+    }
+  }
+  updateTitlePreview();
+}
+
+function applyTitlePreset(presetId) {
+  _currentTitlePreset = presetId;
+  const p = _titlePresets[presetId];
+  if (!p) return;
+
+  document.getElementById('tsColorL1').value = p.color_l1 || '#FFE600';
+  document.getElementById('tsColorL2').value = p.color_l2 || '#FFFFFF';
+  document.getElementById('tsBgColor').value = p.bg_color || '#000000';
+  document.getElementById('tsBgOpacity').value = p.bg_opacity ?? 100;
+  document.getElementById('tsFontSize1').value = p.font_size_l1 || 64;
+  document.getElementById('tsFontSize2').value = p.font_size_l2 || 58;
+  document.getElementById('tsHeight').value = p.height || 280;
+  document.getElementById('tsLineH').value = p.line_height || 80;
+  document.getElementById('tsShadow').checked = p.shadow !== false;
+  document.getElementById('tsStroke').checked = p.stroke === true;
+
+  // 프리셋 버튼 UI 업데이트
+  const el = document.getElementById('titlePresets');
+  if (el) {
+    el.innerHTML = Object.entries(_titlePresets).map(([id, pr]) => {
+      const sel = id === presetId;
+      return `<button onclick="applyTitlePreset('${id}')" style="padding:6px 14px;border-radius:8px;border:1.5px solid ${sel?'var(--accent)':'var(--border)'};background:${sel?'rgba(0,122,255,.1)':'var(--bg)'};color:${sel?'var(--accent)':'var(--text)'};font-size:12px;font-weight:${sel?'700':'500'};cursor:pointer;transition:all .2s">${pr.name}</button>`;
+    }).join('');
+  }
+  updateTitlePreview();
+}
+
+function getTitleStyle() {
+  return {
+    color_l1: document.getElementById('tsColorL1')?.value || '#FFE600',
+    color_l2: document.getElementById('tsColorL2')?.value || '#FFFFFF',
+    bg_color: document.getElementById('tsBgColor')?.value || '#000000',
+    bg_opacity: parseInt(document.getElementById('tsBgOpacity')?.value || '100'),
+    font_size_l1: parseInt(document.getElementById('tsFontSize1')?.value || '64'),
+    font_size_l2: parseInt(document.getElementById('tsFontSize2')?.value || '58'),
+    height: parseInt(document.getElementById('tsHeight')?.value || '280'),
+    line_height: parseInt(document.getElementById('tsLineH')?.value || '80'),
+    shadow: document.getElementById('tsShadow')?.checked !== false,
+    stroke: document.getElementById('tsStroke')?.checked === true,
+  };
+}
+
+function getTopTitleText() {
+  const l1 = document.getElementById('titleLine1')?.value?.trim() || '';
+  const l2 = document.getElementById('titleLine2')?.value?.trim() || '';
+  return l2 ? `${l1}\n${l2}` : l1;
+}
+
+async function updateTitlePreview() {
+  clearTimeout(_titlePreviewTimer);
+  _titlePreviewTimer = setTimeout(async () => {
+    const text = getTopTitleText();
+    if (!text) return;
+    try {
+      const d = await fetch(`${API}/title/preview`, {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ text, style: getTitleStyle() }),
+      }).then(r => r.json());
+      const img = document.getElementById('titlePreviewImg');
+      if (img && d.image) img.src = d.image;
+    } catch(e) { console.error('미리보기 실패:', e); }
+  }, 300);  // 300ms 디바운스
+}
+
+async function suggestTitles() {
+  if (!currentJobId) return;
+  const el = document.getElementById('titleSuggestions');
+  el.style.display = 'block';
+  el.innerHTML = '<div style="text-align:center;padding:8px"><span class="sring" style="width:16px;height:16px"></span> 추천 생성 중...</div>';
+  try {
+    const d = await fetch(`${API}/title/suggest`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ job_id: currentJobId }),
+    }).then(r => r.json());
+    const sugs = d.suggestions || [];
+    if (!sugs.length) { el.innerHTML = '<div style="font-size:12px;color:var(--muted);padding:8px">추천 결과 없음</div>'; return; }
+    el.innerHTML = `<div style="font-size:11px;font-weight:600;color:var(--muted);margin-bottom:6px">AI 추천 제목</div>` +
+      sugs.map(s => {
+        const lines = s.text.split('\n');
+        return `<div onclick="applyTitleSuggestion(\`${s.text.replace(/`/g,"'")}\`)"
+          style="padding:10px 12px;border:1px solid var(--border);border-radius:8px;margin-bottom:6px;cursor:pointer;transition:all .15s;background:var(--bg)"
+          onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
+          <div style="font-size:13px;font-weight:700;color:var(--text)">${esc(lines[0])}</div>
+          ${lines[1] ? `<div style="font-size:12px;color:var(--text-2)">${esc(lines[1])}</div>` : ''}
+          <div style="font-size:10px;color:var(--muted);margin-top:2px">${esc(s.label)}</div>
+        </div>`;
+      }).join('');
+  } catch(e) { el.innerHTML = `<div style="color:var(--red);font-size:12px">${e.message}</div>`; }
+}
+
+function applyTitleSuggestion(text) {
+  const lines = text.split('\n');
+  document.getElementById('titleLine1').value = lines[0] || '';
+  document.getElementById('titleLine2').value = lines[1] || '';
+  updateTitlePreview();
 }
 
 // ── GPT 연동 ──────────────────────────────────────────────────
@@ -1433,6 +1657,8 @@ async function startRender() {
         remove_text: document.getElementById('removeText')?.checked || false,
         voice_id: window._selectedVoiceId || 'ko-KR-InJoonNeural',
         tts_rate: document.getElementById('ttsRate')?.value || '+25%',
+        top_title: typeof getTopTitleText === 'function' ? getTopTitleText() : '',
+        title_style: typeof getTitleStyle === 'function' ? getTitleStyle() : {},
       }),
     }).then(r => r.json());
     currentRenderId = d.render_id;
