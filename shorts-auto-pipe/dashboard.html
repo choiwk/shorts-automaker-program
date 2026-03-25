@@ -5,49 +5,72 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Shorts Studio</title>
 <style>
+/* ═══ 토스 스타일 기본 테마 (다크 우선) ═══ */
 :root {
-  --bg:       #fbfbfd;
-  --surface:  #ffffff;
-  --card:     #f5f5f7;
-  --border:   rgba(0,0,0,0.06);
-  --border-2: rgba(0,0,0,0.1);
-  --text:     #1d1d1f;
-  --text-2:   #424245;
-  --muted:    #86868b;
-  --muted-2:  #aeaeb2;
-  --accent:   #0071e3;
-  --accent-hover: #0077ed;
-  --green:    #34c759;
-  --orange:   #ff9f0a;
-  --red:      #ff3b30;
-  --indigo:   #5856d6;
-  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Helvetica Neue', sans-serif;
-  --r: 12px; --r2: 16px; --r3: 20px;
-  --header-bg: rgba(251,251,253,0.72);
-  --header-border: rgba(0,0,0,0.1);
-  --scrollbar-thumb: rgba(0,0,0,.12);
+  --bg:       #0B0D12;
+  --surface:  rgba(255,255,255,0.03);
+  --card:     rgba(255,255,255,0.04);
+  --border:   rgba(255,255,255,0.06);
+  --border-2: rgba(255,255,255,0.10);
+  --text:     #f5f5f7;
+  --text-2:   rgba(255,255,255,0.65);
+  --muted:    rgba(255,255,255,0.45);
+  --muted-2:  rgba(255,255,255,0.25);
+  --accent:   #3182F6;
+  --accent-hover: #2b74db;
+  --green:    #34d399;
+  --orange:   #fbbf24;
+  --red:      #f87171;
+  --indigo:   #818cf8;
+  --font: -apple-system, BlinkMacSystemFont, 'Pretendard', 'SF Pro Display', 'Noto Sans KR', sans-serif;
+  --r: 16px; --r2: 24px; --r3: 28px;
+  --header-bg: rgba(11,13,18,0.85);
+  --header-border: rgba(255,255,255,0.06);
+  --scrollbar-thumb: rgba(255,255,255,.08);
 }
 
-/* ── 다크 모드 ── */
+/* ── 라이트 모드 ── */
+[data-theme="light"] {
+  --bg:       #f7f8fa;
+  --surface:  #ffffff;
+  --card:     #f0f1f5;
+  --border:   rgba(0,0,0,0.06);
+  --border-2: rgba(0,0,0,0.10);
+  --text:     #191f28;
+  --text-2:   #4e5968;
+  --muted:    #8b95a1;
+  --muted-2:  #b0b8c1;
+  --accent:   #3182F6;
+  --accent-hover: #1b64da;
+  --green:    #10b981;
+  --orange:   #f59e0b;
+  --red:      #ef4444;
+  --indigo:   #6366f1;
+  --header-bg: rgba(247,248,250,0.85);
+  --header-border: rgba(0,0,0,0.06);
+  --scrollbar-thumb: rgba(0,0,0,.08);
+}
+
+/* 다크 = 기본이므로 dark attribute는 root와 동일 */
 [data-theme="dark"] {
-  --bg:       #0a0a0a;
-  --surface:  #141414;
-  --card:     #1c1c1c;
+  --bg:       #0B0D12;
+  --surface:  rgba(255,255,255,0.03);
+  --card:     rgba(255,255,255,0.04);
   --border:   rgba(255,255,255,0.06);
-  --border-2: rgba(255,255,255,0.1);
+  --border-2: rgba(255,255,255,0.10);
   --text:     #f5f5f7;
-  --text-2:   #a1a1a6;
-  --muted:    #86868b;
+  --text-2:   rgba(255,255,255,0.65);
+  --muted:    rgba(255,255,255,0.45);
   --muted-2:  rgba(255,255,255,0.25);
-  --accent:   #2997ff;
-  --accent-hover: #4db3ff;
-  --green:    #30d158;
-  --orange:   #ff9f0a;
-  --red:      #ff453a;
-  --indigo:   #7d7aff;
-  --header-bg: rgba(10,10,10,0.72);
-  --header-border: rgba(255,255,255,0.08);
-  --scrollbar-thumb: rgba(255,255,255,.12);
+  --accent:   #3182F6;
+  --accent-hover: #2b74db;
+  --green:    #34d399;
+  --orange:   #fbbf24;
+  --red:      #f87171;
+  --indigo:   #818cf8;
+  --header-bg: rgba(11,13,18,0.85);
+  --header-border: rgba(255,255,255,0.06);
+  --scrollbar-thumb: rgba(255,255,255,.08);
 }
 
 * { margin:0; padding:0; box-sizing:border-box; }
@@ -686,6 +709,124 @@ main { padding: 24px 32px; max-width: 860px; }
   .preview-panel { display:none; }
   .preview-toggle-btn { display:none; }
 }
+
+/* ═══════════════════════════════════════════════════════
+   토스 스타일: 행동 중심 — 한 번에 하나만
+   ═══════════════════════════════════════════════════════ */
+
+/* 배경 그라디언트 */
+body::before {
+  content:''; position:fixed; top:0; left:0; right:0; height:40vh;
+  background: radial-gradient(ellipse at top, rgba(49,130,246,0.06) 0%, transparent 60%);
+  pointer-events:none; z-index:0;
+}
+.layout { position:relative; z-index:1; }
+
+/* 스텝 탭 인디케이터 */
+.toss-tabs {
+  display:flex; gap:10px; overflow-x:auto; padding:0 0 16px;
+  -webkit-overflow-scrolling:touch; scrollbar-width:none;
+}
+.toss-tabs::-webkit-scrollbar { display:none; }
+.toss-tab {
+  flex-shrink:0; display:flex; align-items:center; gap:10px;
+  padding:12px 16px; border-radius:20px; cursor:pointer;
+  border:1.5px solid var(--border); background:var(--surface);
+  transition: all .3s cubic-bezier(.4,0,.2,1);
+  min-width:160px; backdrop-filter:blur(12px);
+}
+.toss-tab:hover:not(.locked) { border-color:var(--border-2); transform:translateY(-2px); }
+.toss-tab.active {
+  border-color: rgba(49,130,246,0.4); background:rgba(49,130,246,0.08);
+  box-shadow: 0 4px 20px rgba(49,130,246,0.12);
+}
+.toss-tab.done { border-color: rgba(52,211,153,0.2); }
+.toss-tab.locked { opacity:0.35; cursor:not-allowed; }
+.toss-tab-icon {
+  width:36px; height:36px; border-radius:12px;
+  display:flex; align-items:center; justify-content:center;
+  font-size:16px; border:1px solid var(--border); flex-shrink:0;
+}
+.toss-tab.active .toss-tab-icon { background:rgba(49,130,246,0.12); }
+.toss-tab.done .toss-tab-icon { background:rgba(52,211,153,0.12); }
+.toss-tab-text { font-size:12px; font-weight:600; color:var(--text); line-height:1.4; }
+.toss-tab.locked .toss-tab-text { color:var(--muted-2); }
+.toss-tab-status {
+  font-size:10px; font-weight:600; margin-top:2px;
+  color:var(--muted);
+}
+.toss-tab.active .toss-tab-status { color:var(--accent); }
+.toss-tab.done .toss-tab-status { color:var(--green); }
+
+/* 한 번에 하나의 스텝만 표시 */
+.steps .step { display:none; }
+.steps .step.toss-visible { display:block; animation: tossFadeIn .4s cubic-bezier(.4,0,.2,1) both; }
+@keyframes tossFadeIn {
+  from { opacity:0; transform:translateY(16px); }
+  to   { opacity:1; transform:translateY(0); }
+}
+
+/* 스텝 카드 글래스모피즘 */
+.steps .step.toss-visible {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r3);
+  backdrop-filter: blur(20px) saturate(150%);
+  box-shadow: 0 8px 40px rgba(0,0,0,0.1);
+  overflow:hidden;
+}
+.steps .step.toss-visible .step-bd {
+  display:block; padding:24px;
+}
+
+/* 스텝 헤더 (카드 상단) */
+.toss-card-head {
+  padding:24px 28px 20px; border-bottom:1px solid var(--border);
+}
+.toss-card-head h2 { font-size:22px; font-weight:700; letter-spacing:-0.02em; }
+.toss-card-head p { font-size:13px; color:var(--muted); margin-top:6px; }
+
+/* CTA 버튼 (토스 스타일) */
+.btn-toss {
+  height:48px; padding:0 28px; border-radius:14px; border:none;
+  background:var(--accent); color:#fff; font-size:15px; font-weight:600;
+  cursor:pointer; transition:all .2s; font-family:var(--font);
+  display:inline-flex; align-items:center; gap:8px;
+}
+.btn-toss:hover { background:var(--accent-hover); transform:translateY(-1px); box-shadow:0 4px 16px rgba(49,130,246,0.3); }
+.btn-toss:active { transform:scale(0.98); }
+.btn-toss:disabled { opacity:.4; cursor:not-allowed; transform:none; box-shadow:none; }
+
+/* 네비게이션 (이전/다음) */
+.toss-nav {
+  display:flex; justify-content:space-between; align-items:center;
+  margin-top:24px; padding-top:20px; border-top:1px solid var(--border);
+}
+.toss-nav-btn {
+  height:44px; padding:0 20px; border-radius:14px;
+  border:1px solid var(--border-2); background:var(--surface);
+  color:var(--text); font-size:13px; font-weight:600;
+  cursor:pointer; transition:all .2s; font-family:var(--font);
+}
+.toss-nav-btn:hover { background:var(--card); }
+.toss-nav-btn:disabled { opacity:.3; cursor:not-allowed; }
+.toss-nav-btn.next { background:var(--accent); color:#fff; border-color:var(--accent); }
+.toss-nav-btn.next:hover { background:var(--accent-hover); }
+
+/* 전체 진행률 바 (사이드바) */
+.toss-progress-wrap { margin-top:12px; }
+.toss-progress-bar {
+  height:6px; border-radius:3px; background:var(--card); overflow:hidden;
+}
+.toss-progress-fill {
+  height:100%; border-radius:3px; background:var(--accent);
+  transition: width .5s cubic-bezier(.4,0,.2,1);
+}
+.toss-progress-text {
+  display:flex; justify-content:space-between; margin-top:8px;
+  font-size:12px; color:var(--muted);
+}
+.toss-progress-pct { font-size:28px; font-weight:700; color:var(--text); letter-spacing:-0.03em; }
 </style>
 </head>
 <body>
@@ -796,7 +937,16 @@ main { padding: 24px 32px; max-width: 860px; }
       </div>
     </div>
 
-    <button class="btn-exec" id="btnAnalyze" onclick="runAnalyze()">
+    <!-- 전체 진행률 -->
+    <div style="padding:14px;background:var(--surface);border:1px solid var(--border);border-radius:var(--r2);backdrop-filter:blur(12px)">
+      <div style="font-size:12px;color:var(--muted)">전체 진행률</div>
+      <div id="tossProgressPct" style="font-size:28px;font-weight:700;letter-spacing:-0.03em;margin-top:4px">0%</div>
+      <div class="toss-progress-wrap">
+        <div class="toss-progress-bar"><div class="toss-progress-fill" id="tossProgressFill" style="width:0%"></div></div>
+      </div>
+    </div>
+
+    <button class="btn-exec" id="btnAnalyze" onclick="runAnalyze()" style="border-radius:14px;font-weight:600">
       분석 시작
     </button>
   </aside>
@@ -814,7 +964,16 @@ main { padding: 24px 32px; max-width: 860px; }
       </div>
     </div>
 
-    <div class="steps">
+    <!-- 토스 스타일 헤더 -->
+    <div style="margin-bottom:8px">
+      <div style="font-size:12px;color:var(--muted)">Step-by-step workflow</div>
+      <h1 style="font-size:20px;font-weight:700;letter-spacing:-0.02em;margin-top:4px">한 번에 하나의 단계만 집중</h1>
+    </div>
+
+    <!-- 스텝 탭 (가로 스크롤) -->
+    <div class="toss-tabs" id="tossTabs"></div>
+
+    <div class="steps" id="tossSteps">
 
       <!-- STEP 1: 저작권 -->
       <div class="step" id="step1">
@@ -2237,6 +2396,112 @@ function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').
 document.getElementById('urlInput').addEventListener('keydown',e=>{if(e.key==='Enter')runAnalyze()});
 checkServer();
 setInterval(checkServer,30000);
+
+// ═══════════════════════════════════════════════════════
+// 토스 스타일: 한 번에 하나의 행동만
+// ═══════════════════════════════════════════════════════
+const TOSS_STEPS = [
+  { id:'1',  icon:'🔒', label:'저작권', desc:'판별' },
+  { id:'2',  icon:'📊', label:'콘텐츠 분석', desc:'영상·댓글' },
+  { id:'3',  icon:'✏️', label:'대본 생성', desc:'GPT 연동' },
+  { id:'3b', icon:'🎬', label:'장면 편집', desc:'매핑·편집' },
+  { id:'4',  icon:'🎙️', label:'TTS', desc:'음성 생성' },
+  { id:'5',  icon:'🎬', label:'렌더링', desc:'mp4 출력' },
+];
+let _tossCurrentIdx = 0;
+const _tossStates = {}; // id → 'locked'|'ready'|'active'|'done'
+TOSS_STEPS.forEach((s,i) => _tossStates[s.id] = i === 0 ? 'active' : 'locked');
+
+function tossRenderTabs() {
+  const el = document.getElementById('tossTabs');
+  if (!el) return;
+  el.innerHTML = TOSS_STEPS.map((s, i) => {
+    const state = _tossStates[s.id];
+    const isActive = i === _tossCurrentIdx;
+    const cls = isActive ? 'active' : state === 'done' ? 'done' : state === 'locked' ? 'locked' : '';
+    const statusLabel = state === 'done' ? '✓ 완료' : isActive ? '현재 단계' : state === 'locked' ? '🔒 잠김' : '진행 가능';
+    return `<div class="toss-tab ${cls}" onclick="tossGoTo(${i})">
+      <div class="toss-tab-icon">${state === 'done' ? '✅' : s.icon}</div>
+      <div>
+        <div class="toss-tab-text">${s.label}</div>
+        <div class="toss-tab-status">${statusLabel}</div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function tossGoTo(idx) {
+  if (idx < 0 || idx >= TOSS_STEPS.length) return;
+  const target = TOSS_STEPS[idx];
+  if (_tossStates[target.id] === 'locked' && idx > _tossCurrentIdx) return;
+
+  _tossCurrentIdx = idx;
+  // 모든 step 숨기고 현재만 표시
+  document.querySelectorAll('.steps > .step').forEach((el, i) => {
+    el.classList.remove('toss-visible');
+    if (i === idx) {
+      el.classList.add('toss-visible');
+      el.querySelector('.step-bd')?.classList.add('open');
+    }
+  });
+  tossRenderTabs();
+  tossUpdateProgress();
+}
+
+function tossCompleteStep(stepId) {
+  _tossStates[stepId] = 'done';
+  const idx = TOSS_STEPS.findIndex(s => s.id === stepId);
+  if (idx >= 0 && idx < TOSS_STEPS.length - 1) {
+    const nextId = TOSS_STEPS[idx + 1].id;
+    if (_tossStates[nextId] === 'locked') _tossStates[nextId] = 'ready';
+  }
+  tossRenderTabs();
+  tossUpdateProgress();
+}
+
+function tossNextStep() {
+  const currentId = TOSS_STEPS[_tossCurrentIdx].id;
+  tossCompleteStep(currentId);
+  tossGoTo(_tossCurrentIdx + 1);
+}
+
+function tossUpdateProgress() {
+  const doneCount = TOSS_STEPS.filter(s => _tossStates[s.id] === 'done').length;
+  const pct = Math.round((doneCount / TOSS_STEPS.length) * 100);
+  const bar = document.getElementById('tossProgressFill');
+  const txt = document.getElementById('tossProgressPct');
+  if (bar) bar.style.width = pct + '%';
+  if (txt) txt.textContent = pct + '%';
+}
+
+// 키보드 네비게이션
+document.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
+  if (e.key === 'ArrowRight') { tossGoTo(_tossCurrentIdx + 1); e.preventDefault(); }
+  if (e.key === 'ArrowLeft') { tossGoTo(_tossCurrentIdx - 1); e.preventDefault(); }
+});
+
+// setStep 오버라이드 — 기존 코드의 setStep 호출이 토스 상태에도 반영
+const _origSetStep = setStep;
+setStep = function(n, state, badge) {
+  _origSetStep(n, state, badge);
+  const stepId = String(n);
+  if (state === 'done') tossCompleteStep(stepId);
+  else if (state === 'active') { _tossStates[stepId] = 'active'; tossRenderTabs(); }
+  else if (state === '' && badge !== '대기') { if (_tossStates[stepId] === 'locked') { _tossStates[stepId] = 'ready'; tossRenderTabs(); } }
+};
+
+// openStep 오버라이드 — 해당 스텝으로 이동
+const _origOpenStep = openStep;
+openStep = function(n) {
+  const stepId = String(n);
+  const idx = TOSS_STEPS.findIndex(s => s.id === stepId);
+  if (idx >= 0) tossGoTo(idx);
+};
+
+// 초기화
+tossRenderTabs();
+tossGoTo(0);
 
 // ═══════════════════════════════════════════════════════════
 // TTS 엔진 패널
