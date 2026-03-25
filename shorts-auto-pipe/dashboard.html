@@ -1598,6 +1598,11 @@ function goToTTSStep() {
 function goToTTSStepReal() {
   setStep('3b','done','완료');
   setStep(4,'active','음성 선택'); openStep(4);
+  // TTS 단계로 스크롤 이동
+  setTimeout(() => {
+    const el = document.getElementById('step4');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, 200);
 
   // 상단 제목 편집 + TTS 엔진 선택 패널
   const d = currentData;
@@ -2490,6 +2495,10 @@ async function pollRender() {
 function renderComplete() {
   setStep(5, 'done', '\uc644\ub8cc');
   openStep(5);
+  setTimeout(() => {
+    const el = document.getElementById('step5');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, 200);
   document.getElementById('renderSection').innerHTML = `
     <div class="render-card">
       <div style="font-size:28px;margin-bottom:10px">\ud83c\udf89</div>
