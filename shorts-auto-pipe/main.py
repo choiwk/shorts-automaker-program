@@ -1317,6 +1317,23 @@ async def save_script(req: ScriptSaveRequest):
     raise HTTPException(404, f"job_id를 찾을 수 없습니다: {req.job_id}")
 
 
+class SubtitleSaveRequest(BaseModel):
+    job_id: str
+    video_id: str
+    srt_content: str
+
+SUBTITLE_DIR = Path("output/subtitles")
+SUBTITLE_DIR.mkdir(parents=True, exist_ok=True)
+
+@app.post("/subtitle/save")
+async def save_subtitle(req: SubtitleSaveRequest):
+    """자막 SRT 저장"""
+    srt_path = SUBTITLE_DIR / f"{req.video_id}.srt"
+    srt_path.write_text(req.srt_content, encoding="utf-8")
+    print(f"[SUBTITLE] SRT 저장: {srt_path} ({len(req.srt_content)} bytes)")
+    return {"status": "ok", "path": str(srt_path), "size": len(req.srt_content)}
+
+
 # ── /tts/convert ─────────────────────────────────────────────
 @app.post("/tts/convert")
 async def api_tts(req: TTSRequest):
@@ -1682,7 +1699,25 @@ def ffmpeg_render_shorts(video_path: str, audio_path: str, output_path: str,
 
     # 하단 저작권 바 오버레이 (input 2) — 영상 하단에 덮어쓰기
     filters.append("[2:v]scale=1080:360[bot_bar]")
-    filters.append("[with_title][bot_bar]overlay=0:H-360[final]")
+    filters.append("[with_title][bot_bar]overlay=0:H-360[composited]")
+
+    # 자막 SRT 오버레이 — 블러 영역 위에 자막 표시
+    srt_file = SUBTITLE_DIR / f"{os.path.basename(video_path).replace('.mp4','')}.srt" if 'SUBTITLE_DIR' in dir() else None
+    if not srt_file:
+        srt_file = Path("output/subtitles") / f"{os.path.basename(video_path).replace('.mp4','')}.srt"
+    if srt_file and srt_file.exists() and srt_file.stat().st_size > 10:
+        # ASS 스타일 자막: 블러 영역 중앙 (하단 ~70% 위치), 흰색 굵은 폰트
+        srt_escaped = str(srt_file).replace("\\", "/").replace(":", "\\:")
+        filters.append(
+            f"[composited]subtitles='{srt_escaped}'"
+            f":force_style='FontName=Noto Sans KR,FontSize=28,PrimaryColour=&H00FFFFFF"
+            f",OutlineColour=&H00000000,BorderStyle=3,Outline=2,Shadow=1"
+            f",MarginV=480,Alignment=2,Bold=1'[final]"
+        )
+        print(f"[RENDER] 자막 SRT 적용: {srt_file}")
+    else:
+        filters.append("[composited]null[final]")
+        print(f"[RENDER] 자막 SRT 없음 — 자막 없이 렌더링")
 
     filter_complex = ";\n".join(filters)
 

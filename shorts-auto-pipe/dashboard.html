@@ -2044,7 +2044,42 @@ async function saveSceneEdits() {
 }
 
 function goToTTSFromEditor() {
-  saveSceneEdits();  // 먼저 저장
+  saveSceneEdits();
+  // 세그먼트 텍스트를 자막용으로 분할 후 SRT 생성
+  const subtitleLines = [];
+  let idx = 1;
+  for (const seg of _sceneSegments) {
+    const text = (seg.edited_script || seg.mapped_script || '').trim();
+    if (!text) continue;
+    const splits = splitForSubtitle(text);
+    const dur = seg.duration || (seg.end_time - seg.start_time);
+    const perLine = dur / splits.length;
+    for (let i = 0; i < splits.length; i++) {
+      subtitleLines.push({
+        index: idx++,
+        start: seg.start_time + i * perLine,
+        end: seg.start_time + (i + 1) * perLine,
+        text: splits[i],
+      });
+    }
+  }
+
+  // SRT 포맷 생성
+  const srt = subtitleLines.map(l =>
+    `${l.index}\n${fmtSRT(l.start)} --> ${fmtSRT(l.end)}\n${l.text}\n`
+  ).join('\n');
+  window._generatedSRT = srt;
+  window._subtitleLines = subtitleLines;
+  console.log(`[자막] ${subtitleLines.length}줄 SRT 생성됨`);
+
+  // SRT를 서버에 저장
+  if (currentJobId && currentVideoId) {
+    fetch(`${API}/subtitle/save`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ job_id: currentJobId, video_id: currentVideoId, srt_content: srt }),
+    }).catch(() => {});
+  }
+
   // 편집된 대본을 합쳐서 scriptTA에 반영
   const fullScript = _sceneSegments
     .map(s => s.edited_script || s.mapped_script || '')
@@ -2055,6 +2090,79 @@ function goToTTSFromEditor() {
   onScriptChange();
   setStep('3b','done','완료');
   goToTTSStepReal();
+}
+
+// 자막용 문장 분할: 20자 초과 시 의미 단위로 분할
+function splitForSubtitle(text) {
+  if (!text || text.length <= 20) return [text];
+
+  const result = [];
+  // 1차: 접속사 기준 분할
+  const conjRe = /(하지만|그런데|그리고|그래서|그러나|그러면|그렇지만|게다가|또한|결국|그때|근데|그러자|그러더니|그러니까)\s*/;
+  let parts = text.split(conjRe);
+
+  // 접속사를 다음 파트 앞에 붙이기
+  const conjs = ['하지만','그런데','그리고','그래서','그러나','그러면','그렇지만','게다가','또한','결국','그때','근데','그러자','그러더니','그러니까'];
+  const merged = [];
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i].trim();
+    if (!p) continue;
+    if (conjs.includes(p) && i + 1 < parts.length) {
+      parts[i + 1] = p + ' ' + (parts[i + 1] || '').trim();
+    } else {
+      merged.push(p);
+    }
+  }
+
+  for (const part of merged) {
+    if (part.length <= 22) {
+      result.push(part);
+    } else {
+      // 2차: 쉼표 기준
+      const commaParts = part.split(/,\s*/);
+      if (commaParts.length > 1 && commaParts.every(c => c.length >= 3)) {
+        for (const cp of commaParts) {
+          if (cp.length <= 22) {
+            result.push(cp.trim());
+          } else {
+            splitBySpace(cp.trim(), result);
+          }
+        }
+      } else {
+        splitBySpace(part, result);
+      }
+    }
+  }
+  return result.filter(l => l.trim());
+}
+
+function splitBySpace(text, result) {
+  if (text.length <= 22) { result.push(text); return; }
+  // 의미 단위 분할: 중간 공백 찾기
+  const mid = Math.floor(text.length / 2);
+  let bestSplit = -1, bestDist = 999;
+  for (let j = Math.max(3, mid - 12); j < Math.min(text.length - 3, mid + 12); j++) {
+    if (text[j] === ' ') {
+      const dist = Math.abs(j - mid);
+      if (dist < bestDist) { bestDist = dist; bestSplit = j; }
+    }
+  }
+  if (bestSplit > 0) {
+    const left = text.slice(0, bestSplit).trim();
+    const right = text.slice(bestSplit).trim();
+    if (left.length <= 22) result.push(left); else splitBySpace(left, result);
+    if (right.length <= 22) result.push(right); else splitBySpace(right, result);
+  } else {
+    result.push(text);
+  }
+}
+
+function fmtSRT(sec) {
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = Math.floor(sec % 60);
+  const ms = Math.round((sec % 1) * 1000);
+  return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')},${String(ms).padStart(3,'0')}`;
 }
 
 // ── 상단 제목 편집기 ────────────────────────────────────────
