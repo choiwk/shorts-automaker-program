@@ -1334,6 +1334,58 @@ async def save_subtitle(req: SubtitleSaveRequest):
     return {"status": "ok", "path": str(srt_path), "size": len(req.srt_content)}
 
 
+def _get_audio_duration(path: str) -> float:
+    """FFmpeg로 오디오 파일 길이(초) 측정"""
+    try:
+        cmd = ["ffprobe", "-v", "quiet", "-show_entries", "format=duration",
+               "-of", "default=noprint_wrappers=1:nokey=1", path]
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+        return float(r.stdout.strip()) if r.returncode == 0 else 0
+    except Exception:
+        return 0
+
+
+def _resync_srt_to_audio(srt_path: str, audio_duration: float):
+    """
+    SRT 자막 타이밍을 TTS 오디오 길이에 맞게 재배분.
+    각 자막의 글자 수 비율로 시간을 배정 → 음성과 자막이 동기화됨.
+    """
+    import re
+    entries = _parse_srt(srt_path)
+    if not entries or audio_duration <= 0:
+        return
+
+    # 각 자막의 글자 수 계산
+    total_chars = sum(len(e["text"]) for e in entries)
+    if total_chars == 0:
+        return
+
+    # 글자 수 비율로 시간 배분
+    current = 0.0
+    new_entries = []
+    for e in entries:
+        ratio = len(e["text"]) / total_chars
+        dur = ratio * audio_duration
+        new_entries.append({
+            "index": e["index"],
+            "start": current,
+            "end": current + dur,
+            "text": e["text"],
+        })
+        current += dur
+
+    # SRT 파일 덮어쓰기
+    srt_lines = []
+    for e in new_entries:
+        srt_lines.append(str(e["index"]))
+        srt_lines.append(f"{_srt_time(e['start'])} --> {_srt_time(e['end'])}")
+        srt_lines.append(e["text"])
+        srt_lines.append("")
+
+    Path(srt_path).write_text("\n".join(srt_lines), encoding="utf-8")
+    print(f"[RESYNC] {len(new_entries)}줄 자막 → {audio_duration:.1f}초에 재배분")
+
+
 # ── /tts/convert ─────────────────────────────────────────────
 @app.post("/tts/convert")
 async def api_tts(req: TTSRequest):
@@ -1372,7 +1424,15 @@ async def api_tts(req: TTSRequest):
                     file_data["tts_result"] = tts_data
                     result_path.write_text(json.dumps(file_data, ensure_ascii=False, indent=2))
 
-        return {"status": "ok", "video_id": req.video_id, "mp3_path": path}
+        # TTS 생성 후 mp3 길이 측정 → 자막 SRT 타이밍 재동기화
+        tts_duration = _get_audio_duration(path)
+        srt_path = Path("output/subtitles") / f"{req.video_id}.srt"
+        if tts_duration > 0 and srt_path.exists():
+            _resync_srt_to_audio(str(srt_path), tts_duration)
+            print(f"[TTS] 자막 재동기화 완료: {tts_duration:.1f}초")
+
+        return {"status": "ok", "video_id": req.video_id, "mp3_path": path,
+                "duration": tts_duration}
     except Exception as e:
         raise HTTPException(500, str(e))
 
