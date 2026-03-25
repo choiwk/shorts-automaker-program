@@ -1720,6 +1720,8 @@ async function autoMapScript() {
   } catch(e) { alert('매핑 실패: ' + e.message); }
 }
 
+let _expandedSegId = null;
+
 function renderSceneEditor() {
   const el = document.getElementById('sceneEditorSection');
   if (!_sceneSegments.length) {
@@ -1731,84 +1733,102 @@ function renderSceneEditor() {
   const hasMapped = _sceneSegments.some(s => s.mapped_script);
   const totalDur = _sceneSegments[_sceneSegments.length-1]?.end_time || 0;
   const totalSegs = _sceneSegments.length;
+  const warnCount = _sceneSegments.filter(s => {
+    const t = s.edited_script || s.mapped_script || '';
+    return t && (t.length / 4.5) > s.duration * 1.3;
+  }).length;
 
   let html = `
     <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap">
       <button class="btn-pill outline" onclick="startSceneAnalysis()" style="font-size:12px">🔄 재분석</button>
       ${script ? `<button class="btn-pill grad" onclick="autoMapScript()" style="font-size:12px">📝 대본 자동 매핑</button>` : ''}
-      ${hasMapped ? `<button class="btn-pill outline" onclick="saveSceneEdits()" style="font-size:12px;border-color:var(--green);color:var(--green)">💾 편집 저장</button>` : ''}
-      ${hasMapped ? `<button class="btn-pill grad" onclick="goToTTSFromEditor()" style="font-size:12px;background:var(--green)">✅ 편집 완료 → TTS 단계로</button>` : ''}
+      ${hasMapped ? `<button class="btn-pill outline" onclick="saveSceneEdits()" style="font-size:12px;border-color:var(--green);color:var(--green)">💾 저장</button>` : ''}
+      ${hasMapped ? `<button class="btn-pill grad" onclick="goToTTSFromEditor()" style="font-size:12px;background:var(--green)">✅ 완료 → TTS</button>` : ''}
     </div>
 
-    <!-- 요약 -->
-    <div style="padding:14px;background:var(--card);border-radius:10px;margin-bottom:14px;border:1px solid var(--border)">
-      <div style="font-size:14px;font-weight:700;color:var(--text);margin-bottom:8px">장면 분석 결과</div>
-      <div style="display:flex;gap:16px;font-size:12px;color:var(--muted)">
-        <span>총 <strong style="color:var(--accent)">${totalSegs}</strong>개 세그먼트</span>
-        <span>총 길이: <strong style="color:var(--accent)">${totalDur.toFixed(1)}</strong>초</span>
-        ${hasMapped ? `<span style="color:var(--green)">✓ 대본 매핑 완료</span>` : `<span style="color:var(--orange)">대본 매핑 대기</span>`}
+    <!-- 요약 바 -->
+    <div style="display:flex;gap:12px;padding:10px 14px;background:var(--card);border-radius:8px;margin-bottom:12px;font-size:12px;color:var(--muted);border:1px solid var(--border);flex-wrap:wrap">
+      <span><strong style="color:var(--accent)">${totalSegs}</strong> 세그먼트</span>
+      <span><strong style="color:var(--accent)">${totalDur.toFixed(1)}</strong>초</span>
+      ${hasMapped ? `<span style="color:var(--green)">✓ 매핑 완료</span>` : `<span style="color:var(--orange)">매핑 대기</span>`}
+      ${warnCount > 0 ? `<span style="color:var(--orange)">⚠️ ${warnCount}개 초과</span>` : ''}
+    </div>
+
+    <!-- 컴팩트 테이블 -->
+    <div style="border:1px solid var(--border);border-radius:10px;overflow:hidden">
+      <!-- 헤더 -->
+      <div style="display:grid;grid-template-columns:36px 55px 1fr 50px;gap:0;padding:8px 10px;background:var(--card);border-bottom:1px solid var(--border);font-size:10px;font-weight:700;color:var(--muted)">
+        <span>#</span><span>시간</span><span>나레이션</span><span>상태</span>
       </div>
-    </div>
-
-    <!-- 원본 음성 분석 (나레이션 태그 스타일) -->
-    <div style="margin-bottom:16px">
-      <div style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:10px">📝 원본 음성 분석</div>
-      <div style="display:flex;flex-direction:column;gap:6px;padding:14px;background:var(--card);border-radius:10px;border:1px solid var(--border);max-height:250px;overflow-y:auto">`;
-
-  for (const seg of _sceneSegments) {
-    if (!seg.existing_text) continue;
-    html += `
-        <div style="display:flex;align-items:flex-start;gap:8px;padding:6px 0;border-bottom:0.5px solid var(--border)">
-          <span style="flex-shrink:0;font-size:10px;background:var(--accent);color:#fff;padding:3px 8px;border-radius:4px;font-weight:700">나레이션</span>
-          <span style="font-size:13px;color:var(--text);line-height:1.6">${esc(seg.existing_text)}</span>
-          <span style="flex-shrink:0;font-size:10px;color:var(--muted);white-space:nowrap">${seg.start_time.toFixed(1)}s</span>
-        </div>`;
-  }
-  html += `</div></div>`;
-
-  // 대본 매핑 편집기
-  if (hasMapped) {
-    html += `
-    <div style="margin-bottom:10px">
-      <div style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:10px">✏️ 새 대본 매핑 (편집 가능)</div>
-    </div>`;
-  }
-
-  html += '<div class="seg-list">';
+      <!-- 행들 -->
+      <div id="segRows" style="max-height:400px;overflow-y:auto">`;
 
   for (const seg of _sceneSegments) {
     const text = seg.edited_script || seg.mapped_script || '';
     const estTTS = text.length / 4.5;
     const overTime = text && estTTS > seg.duration * 1.3;
-    const warnClass = overTime ? ' warn' : '';
-    const statusColor = !text ? 'var(--muted)' : overTime ? 'var(--orange)' : 'var(--green)';
-    const statusText = !text ? '대기' : overTime ? '초과' : `~${estTTS.toFixed(1)}s`;
+    const isExpanded = _expandedSegId === seg.segment_id;
+    const preview = text ? text.slice(0, 50) + (text.length > 50 ? '...' : '') : (seg.existing_text ? `(원본) ${seg.existing_text.slice(0,40)}...` : '—');
+    const statusBg = !text ? 'var(--muted)' : overTime ? 'var(--orange)' : 'var(--green)';
+    const statusLabel = !text ? '—' : overTime ? '초과' : 'OK';
 
+    // 컴팩트 행
     html += `
-      <div class="seg-block${warnClass}">
-        <div class="seg-time">
-          <img class="seg-thumb" src="${API}/scenes/${currentJobId}/thumbnail/${seg.index}" alt=""
-            onerror="this.style.display='none'">
-          <div class="seg-dur">${seg.duration.toFixed(1)}s</div>
-          <div>${seg.start_time.toFixed(1)}</div>
-          <div style="font-size:9px">~${seg.end_time.toFixed(1)}</div>
-        </div>
-        <div class="seg-content">
-          <div class="seg-meta">
-            <span style="font-weight:700">${seg.index + 1}</span>
-            <span style="background:${statusColor};color:#fff;padding:1px 6px;border-radius:3px;font-size:10px;font-weight:600">${statusText}</span>
-            ${seg.existing_text ? `<span style="font-size:10px" title="${esc(seg.existing_text)}">🎤 원본: ${esc(seg.existing_text.slice(0,25))}${seg.existing_text.length > 25 ? '...' : ''}</span>` : ''}
+      <div style="border-bottom:0.5px solid var(--border);cursor:pointer;transition:background .15s;${isExpanded ? 'background:rgba(0,122,255,.04)' : ''}"
+        onclick="toggleSegExpand('${seg.segment_id}')">
+        <div style="display:grid;grid-template-columns:36px 55px 1fr 50px;gap:0;padding:8px 10px;align-items:center">
+          <span style="font-size:12px;font-weight:700;color:var(--text)">${seg.index + 1}</span>
+          <span style="font-size:11px;color:var(--accent);font-weight:600">${seg.start_time.toFixed(1)}s<br><span style="font-size:9px;color:var(--muted)">${seg.duration.toFixed(1)}s</span></span>
+          <span style="font-size:12px;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-right:8px">${esc(preview)}</span>
+          <span style="font-size:9px;background:${statusBg};color:#fff;padding:2px 6px;border-radius:3px;font-weight:700;text-align:center">${statusLabel}</span>
+        </div>`;
+
+    // 펼쳐진 편집 영역
+    if (isExpanded) {
+      html += `
+        <div style="padding:10px 14px 14px;background:var(--card);border-top:1px solid var(--border)" onclick="event.stopPropagation()">
+          <div style="display:flex;gap:10px;margin-bottom:8px;align-items:flex-start">
+            <img src="${API}/scenes/${currentJobId}/thumbnail/${seg.index}" alt=""
+              style="width:80px;height:142px;border-radius:6px;object-fit:cover;flex-shrink:0;background:var(--border)"
+              onerror="this.style.display='none'">
+            <div style="flex:1;min-width:0">
+              <div style="font-size:11px;color:var(--muted);margin-bottom:4px">
+                ${seg.start_time.toFixed(1)}s ~ ${seg.end_time.toFixed(1)}s (${seg.duration.toFixed(1)}초)
+              </div>
+              ${seg.existing_text ? `<div style="font-size:11px;color:var(--muted);margin-bottom:6px;padding:6px 8px;background:var(--bg);border-radius:6px;line-height:1.5">
+                <span style="font-size:9px;background:var(--accent);color:#fff;padding:1px 5px;border-radius:3px;font-weight:700;margin-right:4px">원본</span>
+                ${esc(seg.existing_text)}
+              </div>` : ''}
+              <textarea class="seg-textarea" data-seg-id="${seg.segment_id}"
+                style="min-height:60px" placeholder="새 나레이션을 입력하세요..."
+                oninput="onSegEdit(this)" onclick="event.stopPropagation()">${text}</textarea>
+              ${overTime ? `<div style="font-size:10px;color:var(--orange);font-weight:600;margin-top:4px">⚠️ 나레이션(~${estTTS.toFixed(1)}s) > 장면(${seg.duration.toFixed(1)}s)</div>` : ''}
+            </div>
           </div>
-          <textarea class="seg-textarea" data-seg-id="${seg.segment_id}"
-            placeholder="${seg.existing_text ? '원본: ' + seg.existing_text.slice(0,40) + '...' : '이 장면의 나레이션을 입력하세요...'}"
-            oninput="onSegEdit(this)">${text}</textarea>
-          ${overTime ? `<div class="seg-warn">⚠️ 나레이션(~${estTTS.toFixed(1)}s)이 장면(${seg.duration.toFixed(1)}s)보다 깁니다. 문장을 줄이세요.</div>` : ''}
-        </div>
-      </div>`;
+        </div>`;
+    }
+
+    html += '</div>';
   }
 
-  html += '</div>';
+  html += '</div></div>';
   el.innerHTML = html;
+}
+
+function toggleSegExpand(segId) {
+  _expandedSegId = (_expandedSegId === segId) ? null : segId;
+  renderSceneEditor();
+  // 스크롤 위치 유지
+  if (_expandedSegId) {
+    setTimeout(() => {
+      const rows = document.getElementById('segRows');
+      const idx = _sceneSegments.findIndex(s => s.segment_id === _expandedSegId);
+      if (rows && idx >= 0) {
+        const rowH = 38; // 약 38px per row
+        rows.scrollTop = Math.max(0, idx * rowH - 50);
+      }
+    }, 50);
+  }
 }
 
 function onSegEdit(textarea) {
@@ -1816,8 +1836,7 @@ function onSegEdit(textarea) {
   const seg = _sceneSegments.find(s => s.segment_id === segId);
   if (seg) seg.edited_script = textarea.value;
 
-  // 경고 업데이트
-  const block = textarea.closest('.seg-block');
+  // 상태 라벨 즉시 업데이트 (re-render 없이)
   const estTTS = textarea.value.length / 4.5;
   const dur = seg ? seg.duration : 999;
   if (estTTS > dur * 1.3) {
