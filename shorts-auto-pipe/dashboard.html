@@ -579,6 +579,39 @@ main { padding: 24px 32px; max-width: 860px; }
 .sring { display:inline-block; border:2px solid var(--border); border-top-color:var(--accent);
   border-radius:50%; width:14px; height:14px; animation: spin .6s linear infinite; }
 
+/* ═══ 장면 편집기 ═══ */
+.seg-list { display:flex; flex-direction:column; gap:8px; }
+.seg-block {
+  display:grid; grid-template-columns:60px 1fr; gap:10px;
+  padding:12px; border:1px solid var(--border); border-radius:10px;
+  background:var(--card); transition:border-color .2s;
+}
+.seg-block:hover { border-color:var(--accent); }
+.seg-block.warn { border-color:var(--orange); }
+.seg-time {
+  display:flex; flex-direction:column; align-items:center; gap:4px;
+  font-size:10px; color:var(--muted); font-weight:600;
+}
+.seg-time .seg-thumb {
+  width:56px; height:100px; border-radius:6px; object-fit:cover;
+  background:var(--border);
+}
+.seg-time .seg-dur { font-size:11px; color:var(--accent); font-weight:700; }
+.seg-content { display:flex; flex-direction:column; gap:6px; }
+.seg-meta { font-size:11px; color:var(--muted); display:flex; gap:8px; flex-wrap:wrap; }
+.seg-meta span { background:var(--bg); padding:2px 6px; border-radius:4px; }
+.seg-textarea {
+  width:100%; min-height:48px; padding:8px 10px; border:1px solid var(--border);
+  border-radius:8px; background:var(--bg); color:var(--text);
+  font-size:13px; line-height:1.5; resize:vertical; font-family:inherit;
+  box-sizing:border-box;
+}
+.seg-textarea:focus { border-color:var(--accent); outline:none; }
+.seg-warn {
+  font-size:10px; color:var(--orange); font-weight:600;
+  display:flex; align-items:center; gap:4px;
+}
+
 /* ═══ 실시간 미리보기 패널 ═══ */
 .preview-panel {
   position:fixed; right:20px; top:80px; width:220px;
@@ -830,6 +863,23 @@ main { padding: 24px 32px; max-width: 860px; }
         <div class="step-bd" id="sbd3">
           <div id="scriptSection">
             <div class="empty"><div class="empty-icon">&#9997;&#65039;</div>콘텐츠 분석 후 대본을 작성할 수 있습니다</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 3b: 장면 편집기 -->
+      <div class="step" id="step3b">
+        <div class="step-hd" onclick="document.getElementById('sbd3b').classList.toggle('open')">
+          <div class="step-num" id="sn3b" style="background:var(--indigo);color:#fff;font-size:11px">3b</div>
+          <div class="step-info">
+            <div class="step-title">장면 편집기</div>
+            <div class="step-sub">장면 분석 &middot; 대본 자동 매핑 &middot; 세그먼트 편집</div>
+          </div>
+          <div class="step-badge" id="sb3b">대기</div>
+        </div>
+        <div class="step-bd" id="sbd3b">
+          <div id="sceneEditorSection">
+            <div class="empty"><div class="empty-icon">🎬</div>대본 작성 후 장면 편집기를 사용할 수 있습니다</div>
           </div>
         </div>
       </div>
@@ -1332,13 +1382,17 @@ function displayAnalysisResult(d) {
         <span class="char-c" id="charC">0자</span>
       </div>
     </div>
-    <div style="margin-top:14px;text-align:center">
-      <button class="btn-pill grad" id="btnToTTS" onclick="goToTTSStep()" disabled
-        style="font-size:14px;padding:12px 28px;width:100%">
-        🎙️ 대본을 TTS 나레이션으로 적용하기
+    <div style="margin-top:14px;display:flex;gap:8px">
+      <button class="btn-pill outline" id="btnSceneEdit" onclick="goToSceneEditor()" disabled
+        style="font-size:13px;padding:10px 20px;flex:1;border-color:var(--indigo);color:var(--indigo)">
+        🎬 장면 편집기
       </button>
-      <div style="font-size:11px;color:var(--muted);margin-top:6px">대본 작성 후 버튼이 활성화됩니다</div>
-    </div>`;
+      <button class="btn-pill grad" id="btnToTTS" onclick="goToTTSStep()" disabled
+        style="font-size:13px;padding:10px 20px;flex:1">
+        🎙️ TTS 적용하기
+      </button>
+    </div>
+    <div style="font-size:11px;color:var(--muted);margin-top:6px;text-align:center">대본 작성 후 장면 편집기로 세밀하게 조정하거나 바로 TTS로 넘어갈 수 있습니다</div>`;
 
   // STEP 4,5 잠금 및 닫기
   setStep(4,'','대기'); setStep(5,'','대기');
@@ -1582,6 +1636,184 @@ function schedulePreviewRefresh() {
   setTimeout(refreshPreview, 100);
 }
 
+// ── 장면 편집기 진입 ────────────────────────────────────────
+function goToSceneEditor() {
+  const script = document.getElementById('scriptTA')?.value?.trim();
+  if (!script) { alert('대본을 먼저 작성해주세요'); return; }
+
+  setStep(3,'done','완료');
+  document.getElementById('sbd3b').classList.add('open');
+  document.getElementById('sb3b').textContent = '분석 중';
+
+  // 장면 분석이 이미 있으면 바로 매핑, 없으면 분석 시작
+  if (_sceneSegments.length > 0) {
+    autoMapScript();
+  } else {
+    startSceneAnalysis();
+  }
+}
+
+// ── 장면 편집기 ─────────────────────────────────────────────
+let _sceneSegments = [];
+
+async function startSceneAnalysis() {
+  if (!currentJobId) return;
+  const el = document.getElementById('sceneEditorSection');
+  document.getElementById('sb3b').textContent = '분석 중';
+  document.getElementById('sbd3b').classList.add('open');
+  el.innerHTML = `<div style="text-align:center;padding:24px">
+    <span class="sring" style="width:24px;height:24px"></span>
+    <div style="font-size:13px;color:var(--muted);margin-top:12px">장면 분석 중... (FFmpeg scene detection)</div>
+  </div>`;
+
+  try {
+    await fetch(`${API}/scenes/analyze`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ job_id: currentJobId }),
+    });
+
+    // 폴링
+    const poll = async () => {
+      const st = await fetch(`${API}/scenes/status?job_id=${currentJobId}`).then(r=>r.json());
+      if (st.status === 'done') {
+        await loadSceneEditor();
+      } else {
+        setTimeout(poll, 1500);
+      }
+    };
+    setTimeout(poll, 2000);
+  } catch(e) {
+    el.innerHTML = `<div class="empty"><div class="empty-icon">❌</div>${e.message}</div>`;
+  }
+}
+
+async function loadSceneEditor() {
+  try {
+    const d = await fetch(`${API}/scenes/${currentJobId}`).then(r=>r.json());
+    _sceneSegments = d.segments || [];
+    document.getElementById('sb3b').textContent = `${_sceneSegments.length}개 장면`;
+    renderSceneEditor();
+  } catch(e) {
+    document.getElementById('sceneEditorSection').innerHTML =
+      `<div class="empty"><div class="empty-icon">❌</div>장면 로드 실패</div>`;
+  }
+}
+
+async function autoMapScript() {
+  const script = document.getElementById('scriptTA')?.value?.trim();
+  if (!script) { alert('대본을 먼저 작성해주세요'); return; }
+  if (!_sceneSegments.length) { alert('장면 분석을 먼저 실행해주세요'); return; }
+
+  try {
+    const d = await fetch(`${API}/scenes/map-script`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ job_id: currentJobId, script }),
+    }).then(r=>r.json());
+    _sceneSegments = d.segments || _sceneSegments;
+    renderSceneEditor();
+  } catch(e) { alert('매핑 실패: ' + e.message); }
+}
+
+function renderSceneEditor() {
+  const el = document.getElementById('sceneEditorSection');
+  if (!_sceneSegments.length) {
+    el.innerHTML = '<div class="empty"><div class="empty-icon">🎬</div>장면 분석 결과 없음</div>';
+    return;
+  }
+
+  const script = document.getElementById('scriptTA')?.value?.trim() || '';
+  const hasMapped = _sceneSegments.some(s => s.mapped_script);
+
+  let html = `
+    <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap">
+      <button class="btn-pill outline" onclick="startSceneAnalysis()" style="font-size:12px">🔄 재분석</button>
+      ${script ? `<button class="btn-pill grad" onclick="autoMapScript()" style="font-size:12px">📝 대본 자동 매핑</button>` : ''}
+      ${hasMapped ? `<button class="btn-pill outline" onclick="saveSceneEdits()" style="font-size:12px;border-color:var(--green);color:var(--green)">💾 편집 저장</button>` : ''}
+      ${hasMapped ? `<button class="btn-pill grad" onclick="goToTTSFromEditor()" style="font-size:12px;background:var(--green)">✅ 편집 완료 → TTS 단계로</button>` : ''}
+    </div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:10px">
+      ${_sceneSegments.length}개 장면 · 총 ${(_sceneSegments[_sceneSegments.length-1]?.end_time || 0).toFixed(1)}초
+    </div>
+    <div class="seg-list">`;
+
+  for (const seg of _sceneSegments) {
+    const text = seg.edited_script || seg.mapped_script || '';
+    // 경고: TTS 예상 길이 (한국어 약 4.5자/초)
+    const estTTS = text.length / 4.5;
+    const overTime = estTTS > seg.duration * 1.3;
+    const warnClass = overTime ? ' warn' : '';
+
+    html += `
+      <div class="seg-block${warnClass}">
+        <div class="seg-time">
+          <img class="seg-thumb" src="${API}/scenes/${currentJobId}/thumbnail/${seg.index}" alt=""
+            onerror="this.style.background='var(--border)'">
+          <div class="seg-dur">${seg.duration.toFixed(1)}s</div>
+          <div>${seg.start_time.toFixed(1)}</div>
+          <div>~${seg.end_time.toFixed(1)}</div>
+        </div>
+        <div class="seg-content">
+          <div class="seg-meta">
+            <span>#${seg.index + 1}</span>
+            ${seg.existing_text ? `<span title="기존 음성">🎤 ${seg.existing_text.slice(0,30)}...</span>` : ''}
+          </div>
+          <textarea class="seg-textarea" data-seg-id="${seg.segment_id}"
+            placeholder="이 장면의 나레이션을 입력하세요..."
+            oninput="onSegEdit(this)">${text}</textarea>
+          ${overTime ? `<div class="seg-warn">⚠️ 나레이션(~${estTTS.toFixed(1)}s)이 장면(${seg.duration.toFixed(1)}s)보다 깁니다</div>` : ''}
+        </div>
+      </div>`;
+  }
+
+  html += '</div>';
+  el.innerHTML = html;
+}
+
+function onSegEdit(textarea) {
+  const segId = textarea.dataset.segId;
+  const seg = _sceneSegments.find(s => s.segment_id === segId);
+  if (seg) seg.edited_script = textarea.value;
+
+  // 경고 업데이트
+  const block = textarea.closest('.seg-block');
+  const estTTS = textarea.value.length / 4.5;
+  const dur = seg ? seg.duration : 999;
+  if (estTTS > dur * 1.3) {
+    block.classList.add('warn');
+  } else {
+    block.classList.remove('warn');
+  }
+}
+
+async function saveSceneEdits() {
+  const edits = _sceneSegments.map(s => ({
+    segment_id: s.segment_id,
+    edited_script: s.edited_script || s.mapped_script || '',
+  }));
+  try {
+    await fetch(`${API}/scenes/edit`, {
+      method:'PUT', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ job_id: currentJobId, segments: edits }),
+    });
+    alert('저장 완료');
+  } catch(e) { alert('저장 실패: ' + e.message); }
+}
+
+function goToTTSFromEditor() {
+  saveSceneEdits();  // 먼저 저장
+  // 편집된 대본을 합쳐서 scriptTA에 반영
+  const fullScript = _sceneSegments
+    .map(s => s.edited_script || s.mapped_script || '')
+    .filter(t => t.trim())
+    .join('\n');
+  const ta = document.getElementById('scriptTA');
+  if (ta) ta.value = fullScript;
+  onScriptChange();
+  document.getElementById('sb3b').textContent = '완료';
+  document.getElementById('step3b').className = 'step done';
+  goToTTSStep();
+}
+
 // ── 상단 제목 편집기 ────────────────────────────────────────
 let _titlePresets = {};
 let _currentTitlePreset = 'shorts-bold';
@@ -1757,9 +1989,12 @@ function onScriptChange() {
   const ta=document.getElementById('scriptTA');
   const cc=document.getElementById('charC');
   if (cc) cc.textContent = `${ta.value.length}자`;
-  // "TTS 나레이션으로 적용하기" 버튼 활성화
+  // 대본 버튼 활성화
+  const hasScript = !!ta.value.trim();
   const btnToTTS = document.getElementById('btnToTTS');
-  if (btnToTTS) btnToTTS.disabled = !ta.value.trim();
+  if (btnToTTS) btnToTTS.disabled = !hasScript;
+  const btnScene = document.getElementById('btnSceneEdit');
+  if (btnScene) btnScene.disabled = !hasScript;
   // TTS 생성 버튼도 (STEP 4에 있을 때)
   const btnTTS = document.getElementById('btnTTS');
   if (btnTTS) btnTTS.disabled = !ta.value.trim();

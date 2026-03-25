@@ -2016,6 +2016,359 @@ async def get_golden_channels():
     }
 
 
+# ═══════════════════════════════════════════════════════════════
+# 장면 분석 + 대본 자동 매핑 + 세그먼트별 TTS
+# ═══════════════════════════════════════════════════════════════
+
+def _extract_scene_thumbnails(video_path: str, timestamps: list, output_dir: str) -> list:
+    """FFmpeg로 특정 시간의 썸네일 추출"""
+    os.makedirs(output_dir, exist_ok=True)
+    paths = []
+    for i, ts in enumerate(timestamps):
+        out = f"{output_dir}/scene_{i:03d}.jpg"
+        cmd = ["ffmpeg", "-y", "-ss", str(ts), "-i", video_path,
+               "-frames:v", "1", "-q:v", "5", "-s", "320x568", out]
+        subprocess.run(cmd, capture_output=True, timeout=10)
+        paths.append(out if os.path.exists(out) else "")
+    return paths
+
+def _detect_scene_changes(video_path: str, threshold: float = 0.3) -> list:
+    """FFmpeg scene detection으로 장면 전환 시점 추출"""
+    cmd = [
+        "ffmpeg", "-i", video_path,
+        "-vf", f"select='gt(scene,{threshold})',showinfo",
+        "-f", "null", "-"
+    ]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        import re
+        times = []
+        for line in r.stderr.split("\n"):
+            m = re.search(r"pts_time:(\d+\.?\d*)", line)
+            if m:
+                t = float(m.group(1))
+                if t > 0.3:
+                    times.append(round(t, 2))
+        return sorted(set(times))
+    except Exception as e:
+        print(f"[SCENE] 장면 감지 실패: {e}")
+        return []
+
+def analyze_scenes(video_path: str, transcription: dict = None) -> list:
+    """영상의 장면을 초 단위 세그먼트로 분석"""
+    duration = _get_video_duration(video_path)
+    scene_times = _detect_scene_changes(video_path)
+
+    # 시작/끝 추가
+    if not scene_times or scene_times[0] > 0.5:
+        scene_times.insert(0, 0.0)
+    scene_times.append(round(duration, 2))
+
+    # 너무 짧은 세그먼트 병합 (1초 미만)
+    merged = [scene_times[0]]
+    for t in scene_times[1:]:
+        if t - merged[-1] >= 1.0:
+            merged.append(t)
+        else:
+            merged[-1] = t  # 이전과 병합
+    if merged[-1] < duration - 0.5:
+        merged.append(round(duration, 2))
+
+    # 세그먼트 생성
+    segments = []
+    trans_segs = transcription.get("segments", []) if transcription else []
+
+    for i in range(len(merged) - 1):
+        start = merged[i]
+        end = merged[i + 1]
+
+        # 해당 시간 범위의 음성 전사 텍스트 찾기
+        existing_text = ""
+        for ts in trans_segs:
+            ts_start = ts.get("start", 0)
+            ts_end = ts.get("end", 0)
+            # 겹치는 구간
+            if ts_end > start and ts_start < end:
+                existing_text += ts.get("text", "").strip() + " "
+
+        segments.append({
+            "segment_id": f"seg_{i:03d}",
+            "index": i,
+            "start_time": round(start, 2),
+            "end_time": round(end, 2),
+            "duration": round(end - start, 2),
+            "scene_summary": "",
+            "emotion": "",
+            "action": "",
+            "existing_text": existing_text.strip(),
+            "narration_hint": "",
+            "subtitle_hint": "",
+            "mapped_script": "",
+            "edited_script": "",
+        })
+
+    return segments
+
+def auto_map_script(segments: list, script: str) -> list:
+    """대본을 장면 세그먼트에 자동 매핑"""
+    if not segments or not script:
+        return segments
+
+    # 문장 분리
+    import re
+    sentences = [s.strip() for s in re.split(r'(?<=[.!?。])\s+', script) if s.strip()]
+    if not sentences:
+        sentences = [s.strip() for s in script.split('\n') if s.strip()]
+    if not sentences:
+        return segments
+
+    # 총 시간 계산
+    total_duration = sum(s["duration"] for s in segments)
+    if total_duration <= 0:
+        return segments
+
+    # 각 세그먼트에 시간 비율 기반으로 문장 배분
+    result = [dict(s) for s in segments]
+    sentence_idx = 0
+
+    for seg in result:
+        if sentence_idx >= len(sentences):
+            break
+
+        # 이 세그먼트에 배치할 문장 수 계산
+        time_ratio = seg["duration"] / total_duration
+        num_sentences = max(1, round(time_ratio * len(sentences)))
+
+        # 문장 배치
+        assigned = []
+        for _ in range(num_sentences):
+            if sentence_idx < len(sentences):
+                assigned.append(sentences[sentence_idx])
+                sentence_idx += 1
+
+        seg["mapped_script"] = " ".join(assigned)
+        seg["edited_script"] = seg["mapped_script"]
+
+    # 남은 문장 → 마지막 세그먼트에 추가
+    if sentence_idx < len(sentences):
+        remaining = " ".join(sentences[sentence_idx:])
+        if result:
+            result[-1]["mapped_script"] += " " + remaining
+            result[-1]["edited_script"] = result[-1]["mapped_script"]
+
+    return result
+
+# ── 장면 분석 API ──────────────────────────────────────────
+class SceneAnalyzeRequest(BaseModel):
+    job_id: str
+
+@app.post("/scenes/analyze")
+async def api_scene_analyze(req: SceneAnalyzeRequest, bg: BackgroundTasks):
+    """STEP 2.5: 장면 분석 (scene detection + 세그먼트 생성)"""
+    result = _job_results.get(req.job_id)
+    if not result:
+        path = RESULTS_DIR / f"{req.job_id}.json"
+        if path.exists():
+            result = json.loads(path.read_text())
+    if not result:
+        raise HTTPException(404, "분석 결과 없음")
+
+    video_id = result["video_id"]
+    dl = result.get("download") or {}
+    video_path = dl.get("file_path", "")
+    if not video_path or not os.path.exists(video_path):
+        dl2 = download_single_video(video_id)
+        video_path = dl2.file_path
+
+    def _run():
+        try:
+            print(f"[SCENE] 장면 분석 시작: {video_id}")
+            trans = result.get("transcription") or {}
+            segments = analyze_scenes(video_path, trans)
+            print(f"[SCENE] {len(segments)}개 세그먼트 생성")
+
+            # 썸네일 추출
+            thumb_dir = f"output/thumbnails/{video_id}"
+            mid_times = [(s["start_time"] + s["end_time"]) / 2 for s in segments]
+            thumbs = _extract_scene_thumbnails(video_path, mid_times, thumb_dir)
+            for i, s in enumerate(segments):
+                s["thumbnail"] = thumbs[i] if i < len(thumbs) else ""
+
+            result["scene_segments"] = segments
+            _job_results[req.job_id] = result
+            (RESULTS_DIR / f"{req.job_id}.json").write_text(
+                json.dumps(result, ensure_ascii=False, indent=2))
+            print(f"[SCENE] 완료")
+        except Exception as e:
+            print(f"[SCENE] 오류: {e}")
+            traceback.print_exc()
+
+    bg.add_task(_run)
+    return {"status": "started", "job_id": req.job_id}
+
+@app.get("/scenes/status")
+async def scene_status(job_id: str = Query(...)):
+    result = _job_results.get(job_id)
+    if result and result.get("scene_segments"):
+        return {"status": "done", "count": len(result["scene_segments"])}
+    return {"status": "pending"}
+
+@app.get("/scenes/{job_id}")
+async def get_scenes(job_id: str):
+    result = _job_results.get(job_id)
+    if not result:
+        path = RESULTS_DIR / f"{job_id}.json"
+        if path.exists():
+            result = json.loads(path.read_text())
+    if not result or not result.get("scene_segments"):
+        raise HTTPException(404, "장면 분석 결과 없음")
+    return {"segments": result["scene_segments"], "video_id": result["video_id"]}
+
+@app.get("/scenes/{job_id}/thumbnail/{seg_index}")
+async def get_scene_thumbnail(job_id: str, seg_index: int):
+    result = _job_results.get(job_id)
+    if not result:
+        path = RESULTS_DIR / f"{job_id}.json"
+        if path.exists():
+            result = json.loads(path.read_text())
+    segs = (result or {}).get("scene_segments", [])
+    if seg_index >= len(segs):
+        raise HTTPException(404)
+    thumb = segs[seg_index].get("thumbnail", "")
+    if thumb and os.path.exists(thumb):
+        return FileResponse(thumb, media_type="image/jpeg")
+    raise HTTPException(404, "썸네일 없음")
+
+
+# ── 대본 자동 매핑 API ─────────────────────────────────────
+class ScriptMapRequest(BaseModel):
+    job_id: str
+    script: str
+
+@app.post("/scenes/map-script")
+async def api_map_script(req: ScriptMapRequest):
+    """대본을 장면 세그먼트에 자동 매핑"""
+    result = _job_results.get(req.job_id)
+    if not result:
+        path = RESULTS_DIR / f"{req.job_id}.json"
+        if path.exists():
+            result = json.loads(path.read_text())
+    if not result or not result.get("scene_segments"):
+        raise HTTPException(400, "먼저 장면 분석을 실행하세요")
+
+    mapped = auto_map_script(result["scene_segments"], req.script)
+    result["scene_segments"] = mapped
+    result["script"] = req.script
+    _job_results[req.job_id] = result
+    (RESULTS_DIR / f"{req.job_id}.json").write_text(
+        json.dumps(result, ensure_ascii=False, indent=2))
+
+    return {"status": "ok", "segments": mapped}
+
+
+# ── 세그먼트 편집 API ──────────────────────────────────────
+class SegmentEditRequest(BaseModel):
+    job_id: str
+    segments: list  # [{segment_id, edited_script}, ...]
+
+@app.put("/scenes/edit")
+async def api_edit_segments(req: SegmentEditRequest):
+    """텍스트 편집기에서 수정된 세그먼트 저장"""
+    result = _job_results.get(req.job_id)
+    if not result:
+        path = RESULTS_DIR / f"{req.job_id}.json"
+        if path.exists():
+            result = json.loads(path.read_text())
+    if not result or not result.get("scene_segments"):
+        raise HTTPException(400, "장면 데이터 없음")
+
+    existing = {s["segment_id"]: s for s in result["scene_segments"]}
+    for edit in req.segments:
+        sid = edit.get("segment_id")
+        if sid in existing:
+            existing[sid]["edited_script"] = edit.get("edited_script", "")
+
+    result["scene_segments"] = list(existing.values())
+    _job_results[req.job_id] = result
+    (RESULTS_DIR / f"{req.job_id}.json").write_text(
+        json.dumps(result, ensure_ascii=False, indent=2))
+    return {"status": "ok"}
+
+
+# ── 세그먼트별 TTS API ────────────────────────────────────
+class SegmentTTSRequest(BaseModel):
+    job_id:   str
+    video_id: str
+    voice_id: str = "ko-KR-InJoonNeural"
+    rate:     str = "+25%"
+
+@app.post("/scenes/tts")
+async def api_segment_tts(req: SegmentTTSRequest, bg: BackgroundTasks):
+    """세그먼트별 TTS mp3 생성"""
+    result = _job_results.get(req.job_id)
+    if not result or not result.get("scene_segments"):
+        raise HTTPException(400, "장면 데이터 없음")
+
+    segments = result["scene_segments"]
+    video_id = req.video_id
+
+    def _run():
+        try:
+            import asyncio
+            seg_dir = MP3_OUTPUT_DIR / video_id / "segments"
+            seg_dir.mkdir(parents=True, exist_ok=True)
+
+            total_ok = 0
+            for seg in segments:
+                text = seg.get("edited_script") or seg.get("mapped_script", "")
+                if not text.strip():
+                    seg["tts_path"] = ""
+                    seg["tts_duration"] = 0
+                    continue
+
+                out_path = str(seg_dir / f"{seg['segment_id']}.mp3")
+                try:
+                    asyncio.run(_tts_async(text, out_path, req.voice_id, rate=req.rate))
+                    # mp3 길이 측정
+                    dur = _get_video_duration(out_path)
+                    seg["tts_path"] = out_path
+                    seg["tts_duration"] = round(dur, 2)
+                    total_ok += 1
+                    print(f"  [TTS] {seg['segment_id']}: {dur:.1f}s")
+                except Exception as e:
+                    seg["tts_path"] = ""
+                    seg["tts_duration"] = 0
+                    seg["tts_error"] = str(e)
+
+            # 전체 합치기
+            combined_path = str(MP3_OUTPUT_DIR / f"{video_id}.mp3")
+            seg_files = [s["tts_path"] for s in segments if s.get("tts_path")]
+            if seg_files:
+                concat_list = str(seg_dir / "concat.txt")
+                with open(concat_list, "w") as f:
+                    for p in seg_files:
+                        f.write(f"file '{p}'\n")
+                cmd = ["ffmpeg", "-y", "-f", "concat", "-safe", "0",
+                       "-i", concat_list, "-c", "copy", combined_path]
+                subprocess.run(cmd, capture_output=True, timeout=30)
+
+            result["scene_segments"] = segments
+            result["tts_result"] = {
+                "status": "ok", "total_segments": len(segments),
+                "generated": total_ok, "mp3_path": combined_path,
+            }
+            _job_results[req.job_id] = result
+            (RESULTS_DIR / f"{req.job_id}.json").write_text(
+                json.dumps(result, ensure_ascii=False, indent=2))
+            print(f"[SEGMENT TTS] 완료: {total_ok}/{len(segments)}")
+        except Exception as e:
+            print(f"[SEGMENT TTS] 오류: {e}")
+            traceback.print_exc()
+
+    bg.add_task(_run)
+    return {"status": "started"}
+
+
 # ── /title/presets ──────────────────────────────────────────
 @app.get("/title/presets")
 async def get_title_presets():
