@@ -578,6 +578,81 @@ main { padding: 24px 32px; max-width: 860px; }
 @keyframes spin { to { transform:rotate(360deg); } }
 .sring { display:inline-block; border:2px solid var(--border); border-top-color:var(--accent);
   border-radius:50%; width:14px; height:14px; animation: spin .6s linear infinite; }
+
+/* ═══ 실시간 미리보기 패널 ═══ */
+.preview-panel {
+  position:fixed; right:20px; top:80px; width:220px;
+  background:var(--surface); border:1px solid var(--border);
+  border-radius:16px; box-shadow:0 8px 30px rgba(0,0,0,.15);
+  z-index:100; overflow:hidden;
+  transition: transform .3s ease, opacity .3s ease;
+}
+.preview-panel.hidden { transform:translateX(260px); opacity:0; pointer-events:none; }
+.preview-header {
+  display:flex; justify-content:space-between; align-items:center;
+  padding:10px 14px; border-bottom:1px solid var(--border);
+}
+.preview-canvas-wrap { padding:10px; }
+.preview-canvas {
+  width:100%; aspect-ratio:9/16; border-radius:8px; overflow:hidden;
+  display:flex; flex-direction:column; background:#000;
+  position:relative;
+}
+.pv-title-bar {
+  width:100%; height:14.6%; /* 280/1920 */
+  background:#000; display:flex; flex-direction:column;
+  align-items:center; justify-content:center; padding:2px 4px;
+  flex-shrink:0; box-sizing:border-box;
+}
+.pv-title-l1 {
+  font-size:11px; font-weight:900; color:#FFE600;
+  text-align:center; line-height:1.3; word-break:keep-all;
+  text-shadow:0 1px 2px rgba(0,0,0,.5);
+}
+.pv-title-l2 {
+  font-size:10px; font-weight:900; color:#FFFFFF;
+  text-align:center; line-height:1.3; word-break:keep-all;
+  text-shadow:0 1px 2px rgba(0,0,0,.5);
+}
+.pv-video {
+  flex:1; background:#111; position:relative;
+  display:flex; align-items:center; justify-content:center;
+  overflow:hidden;
+}
+.pv-no-video {
+  position:absolute; font-size:11px; color:rgba(255,255,255,.3);
+  pointer-events:none;
+}
+.pv-bottom-bar {
+  width:100%; height:18.75%; /* 360/1920 */
+  background:#000; display:flex; align-items:center; justify-content:center;
+  flex-shrink:0;
+}
+.pv-bottom-bar span { font-size:8px; color:#999; }
+.pv-subtitle {
+  position:absolute; bottom:20%; left:5%; right:5%;
+  text-align:center; font-size:9px; font-weight:700;
+  color:#fff; text-shadow:0 1px 3px rgba(0,0,0,.8);
+  line-height:1.4; pointer-events:none;
+  display:none;
+}
+.preview-controls { padding:6px 10px 10px; }
+
+.preview-toggle-btn {
+  position:fixed; right:20px; bottom:24px;
+  padding:10px 18px; border-radius:50px;
+  background:var(--accent); color:#fff; border:none;
+  font-size:13px; font-weight:700; cursor:pointer;
+  box-shadow:0 4px 16px rgba(0,0,0,.2);
+  z-index:99; transition:all .2s;
+  display:none;
+}
+.preview-toggle-btn:hover { transform:scale(1.05); }
+
+@media (max-width:1100px) {
+  .preview-panel { display:none; }
+  .preview-toggle-btn { display:none; }
+}
 </style>
 </head>
 <body>
@@ -795,6 +870,43 @@ main { padding: 24px 32px; max-width: 860px; }
 
     </div>
   </main>
+
+  <!-- ═══ 실시간 미리보기 패널 ═══ -->
+  <aside class="preview-panel" id="previewPanel">
+    <div class="preview-header">
+      <span style="font-size:14px;font-weight:700">미리보기</span>
+      <button onclick="togglePreviewPanel()" style="background:none;border:none;color:var(--muted);font-size:18px;cursor:pointer;padding:0;line-height:1" title="닫기">&times;</button>
+    </div>
+    <div class="preview-canvas-wrap">
+      <div class="preview-canvas" id="previewCanvas">
+        <!-- 상단 제목 바 -->
+        <div class="pv-title-bar" id="pvTitleBar">
+          <div class="pv-title-l1" id="pvTitleL1"></div>
+          <div class="pv-title-l2" id="pvTitleL2"></div>
+        </div>
+        <!-- 중앙 영상 영역 -->
+        <div class="pv-video" id="pvVideo">
+          <img id="pvVideoThumb" src="" alt="" style="width:100%;height:100%;object-fit:contain">
+          <div class="pv-no-video" id="pvNoVideo">영상 미리보기</div>
+        </div>
+        <!-- 하단 저작권 바 -->
+        <div class="pv-bottom-bar" id="pvBottomBar">
+          <span id="pvChannel"></span>
+        </div>
+        <!-- 자막 오버레이 (하단 영상 위) -->
+        <div class="pv-subtitle" id="pvSubtitle"></div>
+      </div>
+      <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:4px">1080 × 1920 (9:16)</div>
+    </div>
+    <div class="preview-controls">
+      <button class="btn-pill outline" onclick="refreshPreview()" style="font-size:12px;width:100%">🔄 새로고침</button>
+    </div>
+  </aside>
+
+  <!-- 미리보기 토글 버튼 (숨겨진 상태에서 표시) -->
+  <button class="preview-toggle-btn" id="previewToggleBtn" onclick="togglePreviewPanel()" title="미리보기 열기">
+    👁 미리보기
+  </button>
 </div>
 
 <script>
@@ -1075,6 +1187,7 @@ function renderResult(d) {
     '<div class="empty"><div class="empty-icon">🎬</div>TTS 완료 후 렌더링을 시작할 수 있습니다</div>';
 
   console.log('[UI] renderResult 완료: STEP 1=저작권, STEP 2=분석버튼, STEP 3/4/5=잠금');
+  schedulePreviewRefresh();
 }
 
 // ── STEP 2: 콘텐츠 분석 표시 ─────────────────────────────
@@ -1237,6 +1350,7 @@ function displayAnalysisResult(d) {
     '<div class="empty"><div class="empty-icon">🎬</div>TTS 완료 후 렌더링을 시작할 수 있습니다</div>';
 
   console.log('[UI] showAnalysis 완료: STEP 2=분석결과, STEP 3=대본편집, STEP 4/5=잠금');
+  schedulePreviewRefresh();
 }
 
 // ── STEP 3→4: 대본에서 TTS 단계로 이동 ───────────────────
@@ -1395,6 +1509,79 @@ function goToTTSStep() {
     '<div class="empty"><div class="empty-icon">🎬</div>TTS 완료 후 렌더링 버튼이 활성화됩니다</div>';
 }
 
+// ── 실시간 미리보기 패널 ────────────────────────────────────
+let _previewVisible = true;
+
+function togglePreviewPanel() {
+  const panel = document.getElementById('previewPanel');
+  const btn = document.getElementById('previewToggleBtn');
+  _previewVisible = !_previewVisible;
+  if (_previewVisible) {
+    panel.classList.remove('hidden');
+    btn.style.display = 'none';
+  } else {
+    panel.classList.add('hidden');
+    btn.style.display = 'block';
+  }
+}
+
+function refreshPreview() {
+  const d = currentData;
+  if (!d) return;
+  const vi = d.video_info || {};
+
+  // 썸네일
+  const thumb = document.getElementById('pvVideoThumb');
+  const noVid = document.getElementById('pvNoVideo');
+  if (vi.thumbnail_url) {
+    thumb.src = vi.thumbnail_url;
+    thumb.style.display = 'block';
+    noVid.style.display = 'none';
+  } else {
+    thumb.style.display = 'none';
+    noVid.style.display = 'block';
+  }
+
+  // 상단 제목
+  const l1El = document.getElementById('pvTitleL1');
+  const l2El = document.getElementById('pvTitleL2');
+  const titleBar = document.getElementById('pvTitleBar');
+  const l1 = document.getElementById('titleLine1')?.value || vi.title || '';
+  const l2 = document.getElementById('titleLine2')?.value || '';
+  l1El.textContent = l1;
+  l2El.textContent = l2;
+
+  // 제목 스타일 적용
+  const c1 = document.getElementById('tsColorL1')?.value || '#FFE600';
+  const c2 = document.getElementById('tsColorL2')?.value || '#FFFFFF';
+  const bg = document.getElementById('tsBgColor')?.value || '#000000';
+  const op = parseInt(document.getElementById('tsBgOpacity')?.value || '100');
+  l1El.style.color = c1;
+  l2El.style.color = c2;
+  // hex to rgba
+  const r = parseInt(bg.slice(1,3),16), g = parseInt(bg.slice(3,5),16), b = parseInt(bg.slice(5,7),16);
+  titleBar.style.background = `rgba(${r},${g},${b},${op/100})`;
+
+  // 하단 바
+  document.getElementById('pvChannel').textContent = vi.channel_title ? `© ${vi.channel_title}` : '';
+
+  // 자막 (대본 첫 줄)
+  const script = document.getElementById('scriptTA')?.value?.trim() || d.script || '';
+  const subEl = document.getElementById('pvSubtitle');
+  if (script) {
+    const firstLine = script.split(/[.!?\n]/)[0]?.trim().slice(0, 40);
+    subEl.textContent = firstLine;
+    subEl.style.display = 'block';
+  } else {
+    subEl.style.display = 'none';
+  }
+}
+
+// 주요 이벤트에서 미리보기 자동 갱신
+function schedulePreviewRefresh() {
+  setTimeout(refreshPreview, 100);
+}
+
 // ── 상단 제목 편집기 ────────────────────────────────────────
 let _titlePresets = {};
 let _currentTitlePreset = 'shorts-bold';
@@ -1489,6 +1676,7 @@ async function updateTitlePreview() {
       }).then(r => r.json());
       const img = document.getElementById('titlePreviewImg');
       if (img && d.image) img.src = d.image;
+      schedulePreviewRefresh();
     } catch(e) { console.error('미리보기 실패:', e); }
   }, 300);  // 300ms 디바운스
 }
@@ -1575,6 +1763,7 @@ function onScriptChange() {
   // TTS 생성 버튼도 (STEP 4에 있을 때)
   const btnTTS = document.getElementById('btnTTS');
   if (btnTTS) btnTTS.disabled = !ta.value.trim();
+  schedulePreviewRefresh();
 }
 
 // ── TTS ───────────────────────────────────────────────────────
