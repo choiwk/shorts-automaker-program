@@ -872,13 +872,8 @@ async function runAnalyze() {
 }
 
 const ANALYZE_STEPS = [
-  {n:1, label:'\uc601\uc0c1 \uc815\ubcf4 \uc870\ud68c'},
-  {n:2, label:'\uc800\uc791\uad8c \ud310\ubcc4'},
-  {n:3, label:'\ub313\uae00 \uc218\uc9d1'},
-  {n:4, label:'\uc74c\uc131 \ubd84\uc11d (Whisper)'},
-  {n:5, label:'\ucf58\ud150\uce20 \ubd84\uc11d'},
-  {n:6, label:'\uc6d0\uc791\uc790 \ucd94\uc815'},
-  {n:7, label:'\ud14d\uc2a4\ud2b8 \uac10\uc9c0 (OCR)'},
+  {n:1, label:'영상 정보 조회'},
+  {n:2, label:'저작권 판별'},
 ];
 
 function showAnalyzeProgress(prog) {
@@ -934,21 +929,23 @@ async function pollAnalyze() {
       if (d.progress) showAnalyzeProgress(d.progress);
       setTimeout(pollAnalyze, 1200);
     }
-  } catch { setTimeout(pollAnalyze, 2000); }
+  } catch(err) { console.error('[pollAnalyze] 오류:', err); setTimeout(pollAnalyze, 2000); }
 }
 
 function renderResult(d) {
-  const vi = d.video_info, cr = d.copyright, an = d.analysis, cmt = d.comments||[];
+  console.log('[renderResult] 시작:', d.status, d.job_id);
+  const vi = d.video_info || {}, cr = d.copyright || {}, an = d.analysis || {}, cmt = d.comments||[];
   const origin = d.origin_check || {};
+  const stats = an.stats || vi.stats || {};
 
   // 영상 카드
-  document.getElementById('vThumb').src = vi.thumbnail_url;
-  document.getElementById('vTitle').textContent   = vi.title;
-  document.getElementById('vChannel').textContent = vi.channel_title;
+  document.getElementById('vThumb').src = vi.thumbnail_url || '';
+  document.getElementById('vTitle').textContent   = vi.title || '';
+  document.getElementById('vChannel').textContent = vi.channel_title || '';
   document.getElementById('vStats').innerHTML = `
-    <div class="v-stat"><span>\uc870\ud68c\uc218</span><strong>${an.stats.view_count}</strong></div>
-    <div class="v-stat"><span>\uc88b\uc544\uc694</span><strong>${an.stats.like_count}</strong></div>
-    <div class="v-stat"><span>\ub313\uae00</span><strong>${an.stats.comment_count}</strong></div>`;
+    <div class="v-stat"><span>조회수</span><strong>${stats.view_count||vi.view_count||'-'}</strong></div>
+    <div class="v-stat"><span>좋아요</span><strong>${stats.like_count||vi.like_count||'-'}</strong></div>
+    <div class="v-stat"><span>댓글</span><strong>${stats.comment_count||vi.comment_count||'-'}</strong></div>`;
   document.getElementById('videoCard').classList.add('show');
 
   // STEP 1: 저작권
