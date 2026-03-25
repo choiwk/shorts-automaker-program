@@ -1642,6 +1642,49 @@ def _generate_bottom_bar(channel: str = "", width: int = 1080, height: int = 360
     return output_path
 
 
+def _srt_to_ass(srt_path: str, ass_path: str):
+    """SRT를 ASS 자막 포맷으로 변환 (스타일 내장)"""
+    import re
+    header = """[Script Info]
+Title: Shorts Subtitle
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Noto Sans KR,44,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,1,0,0,0,100,100,0,0,1,3,1,2,20,20,420,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+"""
+    events = []
+    with open(srt_path, 'r', encoding='utf-8') as f:
+        content = f.read().strip()
+
+    blocks = re.split(r'\n\s*\n', content)
+    for block in blocks:
+        lines = block.strip().split('\n')
+        if len(lines) < 3:
+            continue
+        # 타임코드 파싱: 00:00:01,500 --> 00:00:03,200
+        tc_match = re.match(r'(\d{2}):(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(\d{2}):(\d{2}):(\d{2})[,.](\d{3})', lines[1])
+        if not tc_match:
+            continue
+        g = tc_match.groups()
+        start = f"{g[0]}:{g[1]}:{g[2]}.{g[3][:2]}"
+        end = f"{g[4]}:{g[5]}:{g[6]}.{g[7][:2]}"
+        text = '\\N'.join(lines[2:])  # ASS 줄바꿈
+        events.append(f"Dialogue: 0,{start},{end},Default,,0,0,0,,{text}")
+
+    with open(ass_path, 'w', encoding='utf-8') as f:
+        f.write(header)
+        f.write('\n'.join(events) + '\n')
+
+    print(f"[SRT→ASS] {len(events)}줄 변환: {ass_path}")
+
+
 def ffmpeg_render_shorts(video_path: str, audio_path: str, output_path: str,
                           title: str = "", channel: str = "",
                           subtitle_blur: bool = False,
@@ -1708,18 +1751,15 @@ def ffmpeg_render_shorts(video_path: str, audio_path: str, output_path: str,
     srt_file = Path("output/subtitles").resolve() / f"{_srt_id}.srt"
     print(f"[RENDER] SRT 탐색: {srt_file} (exists={srt_file.exists()})")
     if srt_file.exists() and srt_file.stat().st_size > 10:
-        # SRT를 tmp에 복사 (한글 경로 회피)
+        # SRT → ASS 변환 (FFmpeg 필터 이스케이핑 문제 회피)
         import shutil
-        _tmp_srt = Path(tmp_dir) / "subtitle.srt"
-        shutil.copy2(str(srt_file), str(_tmp_srt))
-        srt_escaped = str(_tmp_srt).replace("\\", "/").replace(":", "\\:").replace("'", "'\\''")
-        filters.append(
-            f"[composited]subtitles='{srt_escaped}'"
-            f":force_style='FontName=Noto Sans KR,FontSize=28,PrimaryColour=&H00FFFFFF"
-            f",OutlineColour=&H00000000,BorderStyle=3,Outline=2,Shadow=1"
-            f",MarginV=480,Alignment=2,Bold=1'[final]"
-        )
-        print(f"[RENDER] 자막 SRT 적용: {_tmp_srt}")
+        _tmp_ass = Path(tmp_dir) / "subtitle.ass"
+        _srt_to_ass(str(srt_file), str(_tmp_ass))
+        # ASS 파일을 input으로 추가하고 ass 필터 사용
+        ass_path = str(_tmp_ass)
+        ass_escaped = ass_path.replace("\\", "/").replace(":", "\\\\:").replace("'", "\\'")
+        filters.append(f"[composited]ass='{ass_escaped}'[final]")
+        print(f"[RENDER] 자막 ASS 적용: {_tmp_ass}")
     else:
         filters.append("[composited]null[final]")
         print(f"[RENDER] 자막 SRT 없음 ({srt_file}) — 자막 없이 렌더링")

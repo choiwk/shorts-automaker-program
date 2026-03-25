@@ -1591,6 +1591,10 @@ function goToTTSStep() {
   setStep(3,'done','완료');
   // 장면 편집기로 자동 이동 (3b)
   setStep('3b','active','편집 중'); openStep('3b');
+  setTimeout(() => {
+    const el = document.getElementById('step3b');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, 200);
   startSceneAnalysis();
   return; // TTS는 장면 편집 완료 후에
 }
