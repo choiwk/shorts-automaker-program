@@ -2055,107 +2055,150 @@ def _detect_scene_changes(video_path: str, threshold: float = 0.3) -> list:
         return []
 
 def analyze_scenes(video_path: str, transcription: dict = None) -> list:
-    """영상의 장면을 초 단위 세그먼트로 분석"""
+    """
+    영상의 장면을 초 단위 세그먼트로 분석
+    우선순위: Whisper 음성 세그먼트 기반 → FFmpeg scene detection fallback
+    """
     duration = _get_video_duration(video_path)
-    scene_times = _detect_scene_changes(video_path)
-
-    # 시작/끝 추가
-    if not scene_times or scene_times[0] > 0.5:
-        scene_times.insert(0, 0.0)
-    scene_times.append(round(duration, 2))
-
-    # 너무 짧은 세그먼트 병합 (1초 미만)
-    merged = [scene_times[0]]
-    for t in scene_times[1:]:
-        if t - merged[-1] >= 1.0:
-            merged.append(t)
-        else:
-            merged[-1] = t  # 이전과 병합
-    if merged[-1] < duration - 0.5:
-        merged.append(round(duration, 2))
-
-    # 세그먼트 생성
-    segments = []
     trans_segs = transcription.get("segments", []) if transcription else []
 
-    for i in range(len(merged) - 1):
-        start = merged[i]
-        end = merged[i + 1]
+    segments = []
 
-        # 해당 시간 범위의 음성 전사 텍스트 찾기
-        existing_text = ""
-        for ts in trans_segs:
-            ts_start = ts.get("start", 0)
-            ts_end = ts.get("end", 0)
-            # 겹치는 구간
-            if ts_end > start and ts_start < end:
-                existing_text += ts.get("text", "").strip() + " "
+    if trans_segs:
+        # ─── 음성 전사 기반 장면 분할 (메인 로직) ───
+        # Whisper 세그먼트 = 실제 대사/나레이션 단위
+        print(f"[SCENE] 음성 전사 기반 분할: {len(trans_segs)}개 세그먼트")
 
-        segments.append({
-            "segment_id": f"seg_{i:03d}",
-            "index": i,
-            "start_time": round(start, 2),
-            "end_time": round(end, 2),
-            "duration": round(end - start, 2),
-            "scene_summary": "",
-            "emotion": "",
-            "action": "",
-            "existing_text": existing_text.strip(),
-            "narration_hint": "",
-            "subtitle_hint": "",
-            "mapped_script": "",
-            "edited_script": "",
-        })
+        for i, ts in enumerate(trans_segs):
+            start = round(ts.get("start", 0), 2)
+            end = round(ts.get("end", 0), 2)
+            text = ts.get("text", "").strip()
+            dur = round(end - start, 2)
 
+            if dur < 0.3 or not text:
+                continue
+
+            segments.append({
+                "segment_id": f"seg_{len(segments):03d}",
+                "index": len(segments),
+                "start_time": start,
+                "end_time": end,
+                "duration": dur,
+                "scene_summary": text,  # 원본 대사 = 장면 요약
+                "emotion": "",
+                "action": "",
+                "existing_text": text,  # 원본 음성 텍스트
+                "narration_hint": text,
+                "subtitle_hint": "",
+                "mapped_script": "",
+                "edited_script": "",
+            })
+    else:
+        # ─── FFmpeg scene detection fallback ───
+        print("[SCENE] 음성 없음 — FFmpeg scene detection 사용")
+        scene_times = _detect_scene_changes(video_path)
+        if not scene_times or scene_times[0] > 0.5:
+            scene_times.insert(0, 0.0)
+        scene_times.append(round(duration, 2))
+
+        merged = [scene_times[0]]
+        for t in scene_times[1:]:
+            if t - merged[-1] >= 1.0:
+                merged.append(t)
+        if merged[-1] < duration - 0.5:
+            merged.append(round(duration, 2))
+
+        for i in range(len(merged) - 1):
+            start = merged[i]
+            end = merged[i + 1]
+            segments.append({
+                "segment_id": f"seg_{i:03d}",
+                "index": i,
+                "start_time": round(start, 2),
+                "end_time": round(end, 2),
+                "duration": round(end - start, 2),
+                "scene_summary": "",
+                "emotion": "",
+                "action": "",
+                "existing_text": "",
+                "narration_hint": "",
+                "subtitle_hint": "",
+                "mapped_script": "",
+                "edited_script": "",
+            })
+
+    print(f"[SCENE] 최종 {len(segments)}개 세그먼트 생성")
     return segments
 
 def auto_map_script(segments: list, script: str) -> list:
-    """대본을 장면 세그먼트에 자동 매핑"""
+    """
+    대본을 장면 세그먼트에 자동 매핑
+    - 세그먼트 수 == 문장 수: 1:1 매핑
+    - 세그먼트 > 문장: 시간 비율 기반 분배
+    - 세그먼트 < 문장: 긴 세그먼트에 여러 문장 배치
+    - 한국어 약 4.5자/초 기준으로 TTS 길이 예측
+    """
     if not segments or not script:
         return segments
 
-    # 문장 분리
     import re
-    sentences = [s.strip() for s in re.split(r'(?<=[.!?。])\s+', script) if s.strip()]
-    if not sentences:
-        sentences = [s.strip() for s in script.split('\n') if s.strip()]
+    # 문장 분리: 마침표/느낌표/물음표 기준, 또는 줄바꿈
+    sentences = [s.strip() for s in re.split(r'(?<=[.!?。])\s+|\n+', script) if s.strip()]
     if not sentences:
         return segments
 
-    # 총 시간 계산
-    total_duration = sum(s["duration"] for s in segments)
-    if total_duration <= 0:
-        return segments
-
-    # 각 세그먼트에 시간 비율 기반으로 문장 배분
     result = [dict(s) for s in segments]
-    sentence_idx = 0
+    n_seg = len(result)
+    n_sent = len(sentences)
 
-    for seg in result:
-        if sentence_idx >= len(sentences):
-            break
+    if n_seg == 0:
+        return result
 
-        # 이 세그먼트에 배치할 문장 수 계산
-        time_ratio = seg["duration"] / total_duration
-        num_sentences = max(1, round(time_ratio * len(sentences)))
+    # 한국어 TTS 속도: 약 4.5자/초 (1.25배속 기준)
+    CHARS_PER_SEC = 4.5
 
-        # 문장 배치
-        assigned = []
-        for _ in range(num_sentences):
-            if sentence_idx < len(sentences):
-                assigned.append(sentences[sentence_idx])
-                sentence_idx += 1
+    if n_sent <= n_seg:
+        # 문장 수 <= 세그먼트 수: 1:1 매핑 (남는 세그먼트는 비움)
+        for i, sent in enumerate(sentences):
+            result[i]["mapped_script"] = sent
+            result[i]["edited_script"] = sent
+        for i in range(n_sent, n_seg):
+            result[i]["mapped_script"] = ""
+            result[i]["edited_script"] = ""
+    else:
+        # 문장 수 > 세그먼트 수: 시간 비율 기반 분배
+        total_dur = sum(s["duration"] for s in result) or 1.0
+        sent_idx = 0
 
-        seg["mapped_script"] = " ".join(assigned)
-        seg["edited_script"] = seg["mapped_script"]
+        for seg in result:
+            if sent_idx >= n_sent:
+                break
 
-    # 남은 문장 → 마지막 세그먼트에 추가
-    if sentence_idx < len(sentences):
-        remaining = " ".join(sentences[sentence_idx:])
-        if result:
-            result[-1]["mapped_script"] += " " + remaining
-            result[-1]["edited_script"] = result[-1]["mapped_script"]
+            # 이 세그먼트의 시간에 맞는 글자 수 예산
+            char_budget = seg["duration"] * CHARS_PER_SEC
+            assigned = []
+            char_total = 0
 
+            while sent_idx < n_sent:
+                s_len = len(sentences[sent_idx])
+                # 첫 문장은 무조건 배치, 이후는 예산 확인
+                if assigned and (char_total + s_len) > char_budget * 1.3:
+                    break
+                assigned.append(sentences[sent_idx])
+                char_total += s_len
+                sent_idx += 1
+
+            seg["mapped_script"] = " ".join(assigned)
+            seg["edited_script"] = seg["mapped_script"]
+
+        # 남은 문장 → 마지막 세그먼트
+        if sent_idx < n_sent:
+            remaining = " ".join(sentences[sent_idx:])
+            if result:
+                result[-1]["mapped_script"] += " " + remaining
+                result[-1]["edited_script"] = result[-1]["mapped_script"]
+
+    print(f"[MAP] {n_sent}문장 → {n_seg}세그먼트 매핑 완료")
     return result
 
 # ── 장면 분석 API ──────────────────────────────────────────
