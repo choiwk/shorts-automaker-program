@@ -1330,10 +1330,16 @@ async def api_tts(req: TTSRequest):
             provider = get_provider(engine)
             out_path = str(MP3_OUTPUT_DIR / f"{req.video_id}.mp3")
             MP3_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-            # rate를 speed로 변환 ("+25%" → 1.25)
             rate_str = getattr(req, 'rate', '+25%') or '+25%'
             speed = 1.0 + int(rate_str.replace('%','').replace('+','') or '0') / 100
             path = await provider.generate(req.script, voice_id, out_path, speed=speed)
+        elif voice_id:
+            # edge-tts + voice_id 직접 지정
+            out_path = str(MP3_OUTPUT_DIR / f"{req.video_id}.mp3")
+            MP3_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+            print(f"[TTS] edge-tts voice_id={voice_id}, rate={req.rate}")
+            await _tts_async(req.script, out_path, voice_id, rate=req.rate)
+            path = out_path
         else:
             path = await convert_to_mp3(req.script, req.video_id, req.lang, req.gender, req.rate)
 

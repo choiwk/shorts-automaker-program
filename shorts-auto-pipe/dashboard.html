@@ -1369,7 +1369,7 @@ async function genTTS() {
       method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({
         video_id: currentVideoId, script, lang:'ko',
-        gender: document.getElementById('ttsGender')?.value || 'female',
+        gender: selectedVoice?.gender || 'male',
         rate: document.getElementById('ttsRate')?.value || '+25%',
         engine: engine,
         voice_id: voiceId,
@@ -1663,16 +1663,20 @@ function renderVoiceList(voices) {
     const isSel = selectedVoice?.voice_id === v.voice_id;
     const isFav = ttsFavorites.some(f => f.voice_id === v.voice_id && f.engine === v.engine);
     const genderIcon = v.gender === 'female' ? '👩' : v.gender === 'male' ? '👨' : '🎙';
-    const tags = v.tags.slice(0,3).join(', ');
-    return `<div class="voice-item ${isSel?'selected':''}" onclick="selectVoice('${v.voice_id}')">
-      <div class="vi-avatar">${genderIcon}</div>
-      <div class="vi-info">
-        <div class="vi-name">${esc(v.name)}</div>
-        <div class="vi-meta">${tags}</div>
+    const genderLabel = v.gender === 'female' ? '여자 음성' : v.gender === 'male' ? '남자 음성' : '음성';
+    return `<div class="voice-item ${isSel?'selected':''}" style="display:flex;align-items:center;gap:12px;padding:14px;cursor:pointer;border:1.5px solid ${isSel?'var(--accent)':'var(--border)'};border-radius:12px;margin-bottom:8px;background:${isSel?'rgba(0,122,255,.08)':'var(--card)'};transition:all .2s" onclick="selectVoice('${v.voice_id}')">
+      <div style="width:44px;height:44px;border-radius:50%;background:${isSel?'var(--accent)':'var(--border)'};display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0">${genderIcon}</div>
+      <div style="flex:1;min-width:0">
+        <div style="font-size:15px;font-weight:700;color:var(--text)">${esc(v.name)}</div>
+        <div style="font-size:12px;color:var(--muted);margin-top:2px">${genderLabel}</div>
       </div>
-      <div class="vi-actions">
-        <button class="vi-btn ${isFav?'faved':''}" onclick="event.stopPropagation();toggleFav('${v.voice_id}','${esc(v.name)}')" title="즐겨찾기">★</button>
-        <button class="vi-btn" onclick="event.stopPropagation();previewVoice('${v.voice_id}')" title="미리듣기">▶</button>
+      <div style="display:flex;gap:6px;align-items:center;flex-shrink:0">
+        <button class="vi-btn" onclick="event.stopPropagation();previewVoice('${v.voice_id}')" title="미리듣기"
+          style="padding:6px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:12px;cursor:pointer">▶ 미리듣기</button>
+        <button onclick="event.stopPropagation();selectVoice('${v.voice_id}')"
+          style="padding:6px 14px;border-radius:8px;border:none;background:${isSel?'var(--accent)':'var(--border)'};color:${isSel?'#fff':'var(--text)'};font-size:12px;font-weight:600;cursor:pointer;transition:all .2s">
+          ${isSel ? '✓ 선택됨' : '선택하기'}
+        </button>
       </div>
     </div>`;
   }).join('');
