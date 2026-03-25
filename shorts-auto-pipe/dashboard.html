@@ -95,22 +95,78 @@ header {
 }
 .sdot.off { background: var(--red); }
 
-/* ── 레이아웃 ── */
+/* ── 레이아웃 (3컬럼) ── */
 .layout {
   display: grid;
-  grid-template-columns: 280px 1fr;
+  grid-template-columns: 220px 1fr 340px;
   min-height: calc(100vh - 48px);
+}
+.layout.preview-closed {
+  grid-template-columns: 220px 1fr;
 }
 
 /* ── 사이드바 ── */
 aside {
   background: var(--surface);
   border-right: 0.5px solid var(--header-border);
-  padding: 20px 16px;
+  padding: 16px 12px;
   position: sticky; top: 48px;
   height: calc(100vh - 48px);
   overflow-y: auto;
-  display: flex; flex-direction: column; gap: 24px;
+  display: flex; flex-direction: column; gap: 20px;
+}
+
+/* ── 미리보기 패널 (우측 고정) ── */
+.preview-panel {
+  background: var(--surface);
+  border-left: 0.5px solid var(--header-border);
+  position: sticky; top: 48px;
+  height: calc(100vh - 48px);
+  overflow-y: auto;
+  padding: 16px;
+  display: flex; flex-direction: column; gap: 14px;
+  transition: width .3s, opacity .3s;
+}
+.preview-panel.hidden { display: none; }
+.preview-panel .preview-header {
+  display: flex; align-items: center; justify-content: space-between;
+}
+.preview-panel .preview-title {
+  font-size: 13px; font-weight: 700; color: var(--text);
+}
+.preview-panel .preview-close {
+  width: 24px; height: 24px; border-radius: 50%;
+  background: var(--card); border: none; cursor: pointer;
+  color: var(--muted); font-size: 12px;
+  display: flex; align-items: center; justify-content: center;
+  transition: background .2s;
+}
+.preview-panel .preview-close:hover { background: var(--border-2); }
+.preview-phone {
+  aspect-ratio: 9/16; width: 100%;
+  background: #000; border-radius: 16px; overflow: hidden;
+  position: relative;
+}
+.preview-phone video, .preview-phone img {
+  width: 100%; height: 100%; object-fit: cover;
+}
+.preview-phone .title-overlay {
+  position: absolute; top: 0; left: 0; right: 0;
+  padding: 12px 16px; background: rgba(0,0,0,0.85);
+  text-align: center;
+}
+.preview-phone .title-overlay .line1 {
+  font-size: 16px; font-weight: 900; color: #FFE600;
+  font-family: 'Noto Sans KR', sans-serif;
+}
+.preview-phone .title-overlay .line2 {
+  font-size: 16px; font-weight: 900; color: #fff;
+  font-family: 'Noto Sans KR', sans-serif;
+}
+
+@media (max-width: 1100px) {
+  .layout { grid-template-columns: 200px 1fr; }
+  .preview-panel { display: none; }
 }
 
 .s-label {
@@ -223,7 +279,41 @@ aside {
 .btn-exec:disabled { opacity: .35; cursor: not-allowed; transform: none; }
 
 /* ── 메인 콘텐츠 ── */
-main { padding: 24px 32px; max-width: 860px; }
+main { padding: 20px 24px; max-width: none; overflow-y: auto; }
+
+/* 부드러운 전환 애니메이션 */
+.step { transition: all .3s cubic-bezier(.4,0,.2,1); }
+.step:hover { transform: translateY(-1px); }
+.step.done .sb { animation: badgePop .4s ease; }
+@keyframes badgePop {
+  0% { transform: scale(0.8); } 50% { transform: scale(1.15); } 100% { transform: scale(1); }
+}
+
+/* 카드 호버 효과 */
+.video-card, .setting-card, .step-body {
+  transition: box-shadow .3s, transform .2s;
+}
+
+/* 스텝 헤더 클릭 영역 확대 */
+.step-head { transition: background .2s; border-radius: var(--r); }
+.step-head:hover { background: var(--card); }
+
+/* 스크롤바 스타일 (webkit) */
+main::-webkit-scrollbar, aside::-webkit-scrollbar, .preview-panel::-webkit-scrollbar {
+  width: 6px;
+}
+main::-webkit-scrollbar-thumb, aside::-webkit-scrollbar-thumb, .preview-panel::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb); border-radius: 3px;
+}
+
+/* 페이드인 애니메이션 */
+@keyframes fadeSlideUp {
+  from { opacity: 0; transform: translateY(12px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.step-body > * {
+  animation: fadeSlideUp .35s ease both;
+}
 
 /* 영상 카드 */
 .video-card {
@@ -612,20 +702,21 @@ main { padding: 24px 32px; max-width: 860px; }
   display:flex; align-items:center; gap:4px;
 }
 
-/* ═══ 실시간 미리보기 패널 ═══ */
+/* ═══ 실시간 미리보기 패널 (3컬럼 우측 고정) ═══ */
 .preview-panel {
-  position:fixed; right:20px; top:80px; width:220px;
-  background:var(--surface); border:1px solid var(--border);
-  border-radius:16px; box-shadow:0 8px 30px rgba(0,0,0,.15);
-  z-index:100; overflow:hidden;
-  transition: transform .3s ease, opacity .3s ease;
+  position: sticky; top: 48px;
+  height: calc(100vh - 48px);
+  background: var(--surface);
+  border-left: 0.5px solid var(--header-border);
+  overflow-y: auto; padding: 14px;
+  transition: opacity .3s ease;
 }
-.preview-panel.hidden { transform:translateX(260px); opacity:0; pointer-events:none; }
+.preview-panel.hidden { display: none !important; }
 .preview-header {
   display:flex; justify-content:space-between; align-items:center;
-  padding:10px 14px; border-bottom:1px solid var(--border);
+  padding:0 0 10px; margin-bottom: 10px; border-bottom:1px solid var(--border);
 }
-.preview-canvas-wrap { padding:10px; }
+.preview-canvas-wrap { padding:0; }
 .preview-canvas {
   width:100%; aspect-ratio:9/16; border-radius:8px; overflow:hidden;
   display:flex; flex-direction:column; background:#000;
@@ -948,8 +1039,11 @@ main { padding: 24px 32px; max-width: 860px; }
       </div>
       <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:4px">1080 × 1920 (9:16)</div>
     </div>
-    <div class="preview-controls">
+    <div class="preview-controls" style="display:flex;flex-direction:column;gap:8px">
       <button class="btn-pill outline" onclick="refreshPreview()" style="font-size:12px;width:100%">🔄 새로고침</button>
+      <div style="font-size:10px;color:var(--muted);text-align:center;line-height:1.5">
+        작업 단계별 결과가 실시간으로 반영됩니다
+      </div>
     </div>
   </aside>
 
@@ -1569,12 +1663,15 @@ let _previewVisible = true;
 function togglePreviewPanel() {
   const panel = document.getElementById('previewPanel');
   const btn = document.getElementById('previewToggleBtn');
+  const layout = document.querySelector('.layout');
   _previewVisible = !_previewVisible;
   if (_previewVisible) {
     panel.classList.remove('hidden');
+    layout.classList.remove('preview-closed');
     btn.style.display = 'none';
   } else {
     panel.classList.add('hidden');
+    layout.classList.add('preview-closed');
     btn.style.display = 'block';
   }
 }
