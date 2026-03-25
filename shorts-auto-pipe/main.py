@@ -1685,6 +1685,71 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     print(f"[SRT→ASS] {len(events)}줄 변환: {ass_path}")
 
 
+def _parse_srt(srt_path: str) -> list:
+    """SRT 파일 파싱 → [{index, start, end, text}]"""
+    import re
+    entries = []
+    try:
+        with open(srt_path, 'r', encoding='utf-8') as f:
+            content = f.read().strip()
+        blocks = re.split(r'\n\s*\n', content)
+        for block in blocks:
+            lines = block.strip().split('\n')
+            if len(lines) < 3:
+                continue
+            tc = re.match(r'(\d{2}):(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(\d{2}):(\d{2}):(\d{2})[,.](\d{3})', lines[1])
+            if not tc:
+                continue
+            g = tc.groups()
+            start = int(g[0])*3600 + int(g[1])*60 + int(g[2]) + int(g[3])/1000
+            end = int(g[4])*3600 + int(g[5])*60 + int(g[6]) + int(g[7])/1000
+            text = ' '.join(lines[2:]).strip()
+            entries.append({"index": len(entries)+1, "start": start, "end": end, "text": text})
+    except Exception as e:
+        print(f"[SRT] 파싱 오류: {e}")
+    return entries
+
+
+def _generate_subtitle_image(text: str, output_path: str,
+                              width: int = 1080, height: int = 120):
+    """자막 텍스트를 투명 배경 PNG 이미지로 생성"""
+    img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+
+    font_paths = [
+        "/System/Library/Fonts/AppleSDGothicNeo.ttc",
+        "/System/Library/Fonts/Supplemental/AppleGothic.ttf",
+    ]
+    font_path = None
+    for fp in font_paths:
+        if os.path.exists(fp):
+            font_path = fp
+            break
+    try:
+        font = ImageFont.truetype(font_path, 42) if font_path else ImageFont.load_default()
+    except Exception:
+        font = ImageFont.load_default()
+
+    # 텍스트 크기 측정
+    bbox = draw.textbbox((0, 0), text, font=font)
+    tw = bbox[2] - bbox[0]
+    th = bbox[3] - bbox[1]
+    x = (width - tw) // 2
+    y = (height - th) // 2
+
+    # 반투명 검정 배경 박스
+    pad = 12
+    draw.rounded_rectangle(
+        [x - pad, y - pad, x + tw + pad, y + th + pad],
+        radius=10, fill=(0, 0, 0, 180)
+    )
+
+    # 흰색 텍스트
+    draw.text((x, y), text, font=font, fill=(255, 255, 255, 255))
+
+    img.save(output_path)
+
+
 def ffmpeg_render_shorts(video_path: str, audio_path: str, output_path: str,
                           title: str = "", channel: str = "",
                           subtitle_blur: bool = False,
@@ -1746,23 +1811,36 @@ def ffmpeg_render_shorts(video_path: str, audio_path: str, output_path: str,
     filters.append("[with_title][bot_bar]overlay=0:H-360[composited]")
 
     # 자막 SRT 오버레이 — 블러 영역 위에 자막 표시
-    # SRT 파일 찾기: video_id 기반 (text_removed 등 파일명 변경에도 안전)
+    # 자막: Pillow로 각 자막을 PNG 이미지로 생성 → FFmpeg로 시간 기반 오버레이
     _srt_id = video_id or os.path.basename(video_path).replace('.mp4','')
     srt_file = Path("output/subtitles").resolve() / f"{_srt_id}.srt"
-    print(f"[RENDER] SRT 탐색: {srt_file} (exists={srt_file.exists()})")
-    if srt_file.exists() and srt_file.stat().st_size > 10:
-        # SRT → ASS 변환 (FFmpeg 필터 이스케이핑 문제 회피)
-        import shutil
-        _tmp_ass = Path(tmp_dir) / "subtitle.ass"
-        _srt_to_ass(str(srt_file), str(_tmp_ass))
-        # ASS 파일을 input으로 추가하고 ass 필터 사용
-        ass_path = str(_tmp_ass)
-        ass_escaped = ass_path.replace("\\", "/").replace(":", "\\\\:")
-        filters.append(f"[composited]ass={ass_escaped}[final]")
-        print(f"[RENDER] 자막 ASS 적용: {_tmp_ass}")
+    _sub_entries = _parse_srt(str(srt_file)) if srt_file.exists() and srt_file.stat().st_size > 10 else []
+
+    if _sub_entries:
+        print(f"[RENDER] 자막 {len(_sub_entries)}줄 → Pillow 이미지 생성")
+        _sub_imgs = []
+        for i, entry in enumerate(_sub_entries):
+            img_path = f"{tmp_dir}/sub_{i}.png"
+            _generate_subtitle_image(entry["text"], img_path)
+            _sub_imgs.append({"path": img_path, "start": entry["start"], "end": entry["end"], "idx": i})
+    else:
+        _sub_imgs = []
+        print(f"[RENDER] 자막 SRT 없음 ({srt_file})")
+
+    if _sub_imgs:
+        # 자막 이미지들을 추가 input으로 넣고 시간 기반 overlay
+        current_label = "composited"
+        for si in _sub_imgs:
+            in_idx = 3 + (1 if has_audio else 0) + si["idx"]
+            next_label = f"sub{si['idx']}" if si["idx"] < len(_sub_imgs) - 1 else "final"
+            filters.append(
+                f"[{in_idx}:v]format=rgba[simg{si['idx']}];"
+                f"[{current_label}][simg{si['idx']}]overlay=(W-w)/2:H-480"
+                f":enable='between(t,{si['start']:.3f},{si['end']:.3f})'[{next_label}]"
+            )
+            current_label = next_label
     else:
         filters.append("[composited]null[final]")
-        print(f"[RENDER] 자막 SRT 없음 ({srt_file}) — 자막 없이 렌더링")
 
     filter_complex = ";\n".join(filters)
 
@@ -1776,11 +1854,16 @@ def ffmpeg_render_shorts(video_path: str, audio_path: str, output_path: str,
     if has_audio:
         cmd.extend(["-i", audio_path])        # input 3: TTS 오디오
 
+    # 자막 이미지 input 추가
+    audio_idx = 3 if has_audio else -1
+    for si in _sub_imgs:
+        cmd.extend(["-i", si["path"]])
+
     cmd.extend(["-filter_complex", filter_complex])
     cmd.extend(["-map", "[final]"])
 
     if has_audio:
-        cmd.extend(["-map", "3:a"])           # TTS 오디오
+        cmd.extend(["-map", f"{audio_idx}:a"])  # TTS 오디오
     else:
         cmd.extend(["-map", "0:a?"])          # 원본 오디오 fallback
 
@@ -1816,13 +1899,14 @@ def ffmpeg_render_shorts(video_path: str, audio_path: str, output_path: str,
 
         proc.wait(timeout=timeout)
 
-        # 임시 파일 정리
-        shutil.rmtree(tmp_dir, ignore_errors=True)
-
         if proc.returncode != 0:
             err = "".join(stderr_lines[-10:])
             print(f"[FFMPEG] 실패: {err[-500:]}")
+            shutil.rmtree(tmp_dir, ignore_errors=True)
             return {"status": "error", "error": err[-500:]}
+
+        # 임시 파일 정리
+        shutil.rmtree(tmp_dir, ignore_errors=True)
 
         _write_progress(progress_file, "완료", 100)
         out_p = Path(output_path)
