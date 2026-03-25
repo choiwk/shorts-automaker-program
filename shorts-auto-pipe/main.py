@@ -1810,7 +1810,9 @@ def ffmpeg_render_shorts(video_path: str, audio_path: str, output_path: str,
     filters.append("[2:v]scale=1080:360[bot_bar]")
     filters.append("[with_title][bot_bar]overlay=0:H-360[composited]")
 
-    # 자막 SRT 오버레이 — 블러 영역 위에 자막 표시
+    # 오디오 존재 여부 미리 확인 (자막 input 인덱스 계산에 필요)
+    has_audio = audio_path and os.path.exists(audio_path)
+
     # 자막: Pillow로 각 자막을 PNG 이미지로 생성 → FFmpeg로 시간 기반 오버레이
     _srt_id = video_id or os.path.basename(video_path).replace('.mp4','')
     srt_file = Path("output/subtitles").resolve() / f"{_srt_id}.srt"
@@ -1850,7 +1852,6 @@ def ffmpeg_render_shorts(video_path: str, audio_path: str, output_path: str,
     cmd.extend(["-i", title_img])             # input 1: 제목 이미지
     cmd.extend(["-i", bottom_img])            # input 2: 하단 이미지
 
-    has_audio = audio_path and os.path.exists(audio_path)
     if has_audio:
         cmd.extend(["-i", audio_path])        # input 3: TTS 오디오
 
