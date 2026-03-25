@@ -1647,6 +1647,7 @@ def ffmpeg_render_shorts(video_path: str, audio_path: str, output_path: str,
                           subtitle_blur: bool = False,
                           progress_file: str = "",
                           timeout: int = 300,
+                          video_id: str = "",
                           title_style: dict = None) -> dict:
     """
     FFmpeg + Pillow로 YouTube Shorts 영상 생성
@@ -1702,22 +1703,26 @@ def ffmpeg_render_shorts(video_path: str, audio_path: str, output_path: str,
     filters.append("[with_title][bot_bar]overlay=0:H-360[composited]")
 
     # 자막 SRT 오버레이 — 블러 영역 위에 자막 표시
-    srt_file = SUBTITLE_DIR / f"{os.path.basename(video_path).replace('.mp4','')}.srt" if 'SUBTITLE_DIR' in dir() else None
-    if not srt_file:
-        srt_file = Path("output/subtitles") / f"{os.path.basename(video_path).replace('.mp4','')}.srt"
-    if srt_file and srt_file.exists() and srt_file.stat().st_size > 10:
-        # ASS 스타일 자막: 블러 영역 중앙 (하단 ~70% 위치), 흰색 굵은 폰트
-        srt_escaped = str(srt_file).replace("\\", "/").replace(":", "\\:")
+    # SRT 파일 찾기: video_id 기반 (text_removed 등 파일명 변경에도 안전)
+    _srt_id = video_id or os.path.basename(video_path).replace('.mp4','')
+    srt_file = Path("output/subtitles").resolve() / f"{_srt_id}.srt"
+    print(f"[RENDER] SRT 탐색: {srt_file} (exists={srt_file.exists()})")
+    if srt_file.exists() and srt_file.stat().st_size > 10:
+        # SRT를 tmp에 복사 (한글 경로 회피)
+        import shutil
+        _tmp_srt = Path(tmp_dir) / "subtitle.srt"
+        shutil.copy2(str(srt_file), str(_tmp_srt))
+        srt_escaped = str(_tmp_srt).replace("\\", "/").replace(":", "\\:").replace("'", "'\\''")
         filters.append(
             f"[composited]subtitles='{srt_escaped}'"
             f":force_style='FontName=Noto Sans KR,FontSize=28,PrimaryColour=&H00FFFFFF"
             f",OutlineColour=&H00000000,BorderStyle=3,Outline=2,Shadow=1"
             f",MarginV=480,Alignment=2,Bold=1'[final]"
         )
-        print(f"[RENDER] 자막 SRT 적용: {srt_file}")
+        print(f"[RENDER] 자막 SRT 적용: {_tmp_srt}")
     else:
         filters.append("[composited]null[final]")
-        print(f"[RENDER] 자막 SRT 없음 — 자막 없이 렌더링")
+        print(f"[RENDER] 자막 SRT 없음 ({srt_file}) — 자막 없이 렌더링")
 
     filter_complex = ";\n".join(filters)
 
@@ -1814,9 +1819,13 @@ def export_capcut_package(video_id: str, video_path: str, audio_path: str,
     if audio_path and os.path.exists(audio_path) and not dst_audio.exists():
         shutil.copy2(audio_path, dst_audio)
 
-    # 3. SRT 자막 생성 (대본 기반 간이 SRT)
+    # 3. SRT 자막: 장면 편집에서 생성된 SRT 우선 사용, 없으면 간이 생성
     srt_path = pkg_dir / f"{video_id}.srt"
-    if script and not srt_path.exists():
+    subtitle_srt = Path("output/subtitles") / f"{video_id}.srt"
+    if subtitle_srt.exists() and subtitle_srt.stat().st_size > 10:
+        import shutil
+        shutil.copy2(str(subtitle_srt), str(srt_path))
+    elif script and not srt_path.exists():
         lines = [l.strip() for l in script.split("\n") if l.strip()]
         duration_per_line = 30.0 / max(len(lines), 1)
         srt_content = ""
@@ -1952,6 +1961,7 @@ async def api_render(req: RenderRequest, bg: BackgroundTasks):
                 channel=channel,
                 subtitle_blur=req.subtitle_blur,
                 progress_file=progress_file,
+                video_id=req.video_id,
                 title_style=req.title_style or {},
             )
 
