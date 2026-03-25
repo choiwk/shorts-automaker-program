@@ -1757,8 +1757,8 @@ def ffmpeg_render_shorts(video_path: str, audio_path: str, output_path: str,
         _srt_to_ass(str(srt_file), str(_tmp_ass))
         # ASS 파일을 input으로 추가하고 ass 필터 사용
         ass_path = str(_tmp_ass)
-        ass_escaped = ass_path.replace("\\", "/").replace(":", "\\\\:").replace("'", "\\'")
-        filters.append(f"[composited]ass='{ass_escaped}'[final]")
+        ass_escaped = ass_path.replace("\\", "/").replace(":", "\\\\:")
+        filters.append(f"[composited]ass={ass_escaped}[final]")
         print(f"[RENDER] 자막 ASS 적용: {_tmp_ass}")
     else:
         filters.append("[composited]null[final]")
