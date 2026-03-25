@@ -1652,40 +1652,37 @@ def ffmpeg_render_shorts(video_path: str, audio_path: str, output_path: str,
     _write_progress(progress_file, "렌더링", 5)
 
     # 2. FFmpeg 필터 빌드
+    # 전략: 원본 영상을 1080x1920 전체에 배치 → 상단/하단에 오버레이
+    # 이렇게 하면 원본 영상의 자체 제목 위에 훅 타이틀이 "덮어쓰기" 됨
     filters = []
 
-    # 원본 영상 스케일 (1080 너비)
-    filters.append("[0:v]scale=1080:-2:flags=lanczos[scaled]")
+    # 원본 영상을 1080x1920 전체 캔버스에 맞춤
+    filters.append("[0:v]scale=1080:1920:force_original_aspect_ratio=decrease,setsar=1[scaled]")
 
-    # 자막 블러 (옵션)
+    # 1080x1920 검정 배경 + 영상 중앙 배치
+    filters.append(
+        "color=black:1080x1920:d=999[canvas];"
+        "[canvas][scaled]overlay=(W-w)/2:(H-h)/2[base]"
+    )
+
+    # 자막 블러 (옵션) — 영상 하단 15%
     if subtitle_blur:
         filters.append(
-            "[scaled]split[main_v][blur_src];"
+            "[base]split[main_v][blur_src];"
             "[blur_src]crop=iw:ih*0.15:0:ih*0.85,boxblur=25:5[blurred];"
-            "[main_v][blurred]overlay=0:H*0.85[blurred_v]"
+            "[main_v][blurred]overlay=0:H*0.85[blurred_base]"
         )
-        video_label = "blurred_v"
+        base_label = "blurred_base"
     else:
-        video_label = "scaled"
+        base_label = "base"
 
-    # 1280px 중앙 영역에 contain 배치
-    filters.append(
-        f"[{video_label}]scale=1080:1280:force_original_aspect_ratio=decrease[fitted];"
-        f"color=black:1080x1280[mid_bg];"
-        f"[mid_bg][fitted]overlay=(W-w)/2:(H-h)/2[mid]"
-    )
+    # 상단 훅 타이틀 오버레이 (input 1) — 영상 위에 덮어쓰기
+    filters.append(f"[1:v]scale=1080:280[title_bar]")
+    filters.append(f"[{base_label}][title_bar]overlay=0:0[with_title]")
 
-    # 상단 제목 이미지 오버레이 (input 1)
-    filters.append("[1:v]scale=1080:280[title_bar]")
-
-    # 하단 저작권 이미지 오버레이 (input 2)
+    # 하단 저작권 바 오버레이 (input 2) — 영상 하단에 덮어쓰기
     filters.append("[2:v]scale=1080:360[bot_bar]")
-
-    # 상/중/하 결합
-    filters.append(
-        "[title_bar][mid]vstack[top_mid];"
-        "[top_mid][bot_bar]vstack[final]"
-    )
+    filters.append("[with_title][bot_bar]overlay=0:H-360[final]")
 
     filter_complex = ";\n".join(filters)
 
@@ -1712,7 +1709,6 @@ def ffmpeg_render_shorts(video_path: str, audio_path: str, output_path: str,
         "-c:a", "aac", "-b:a", "128k",
         "-r", "30", "-t", "60",
         "-movflags", "+faststart",
-        "-s", "1080x1920",
         output_path,
     ])
 
